@@ -5,6 +5,22 @@ All notable changes to this package will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0] - 2026-11-30
+
+**New**:
+- **Haptics**: Added `HapticPreset.QuickImpactHeavy`, a full-strength 80 ms impact for punchy one-shots that should end sooner than `ImpactHeavy`. iOS plays the heavy UIKit impact, which has no length.
+- **Haptics**: Added `HapticPreset.Explosion`, a 240 ms blast that decays quadratically from full strength to 16%. iOS plays it through Core Haptics and falls back to the heavy impact on hardware without it.
+- **Haptics**: Added `IHapticsService.PlayPreset(preset, intensityScale)` to play a one-shot at a fraction of its strength, such as attenuating feedback by distance. A zero scale plays nothing and keeps the active haptic.
+- **Haptics**: Added optional `IContinuousHapticsService.SetContinuousIntensity(intensity01)` for sustained vibration whose amplitude can be adjusted in place (`0` stops playback; supported on iOS Core Haptics and Android vibrators with amplitude control).
+
+**Changed**:
+- **Breaking**: `IHapticsService` gained `PlayPreset(HapticPreset, float)`. Custom implementations and mocks must add it.
+- iOS builds link `CoreHaptics.framework` for the haptics bridge.
+
+**Fixed**:
+- iOS builds enable Objective-C exceptions for the native haptics cancellation guard, preventing Xcode archive compilation failures.
+- iOS haptic cancellation no longer crashes when the system has stopped the Core Haptics engine after backgrounding or idle shutdown.
+
 ## [2.0.0] - 2026-10-22
 
 **New**:

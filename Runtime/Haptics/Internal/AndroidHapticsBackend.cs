@@ -18,6 +18,8 @@ namespace GameLovers.MobileServices.Haptics.Internal
 		private AndroidJavaObject _vibrator;
 		private AndroidJavaClass _vibrationEffectClass;
 		private bool _initialized;
+		private bool? _hasAmplitudeControl;
+		private int _continuousAmplitude;
 #endif
 
 		/// <inheritdoc />
@@ -39,10 +41,10 @@ namespace GameLovers.MobileServices.Haptics.Internal
 		}
 
 		/// <inheritdoc />
-		public void PlayPresetOneShot(HapticPreset preset)
+		public void PlayPresetOneShot(HapticPreset preset, float intensityScale)
 		{
 #if UNITY_ANDROID && !UNITY_EDITOR
-			PlayWaveform(preset, RepeatNone);
+			PlayWaveform(preset, RepeatNone, intensityScale);
 #endif
 		}
 
@@ -50,7 +52,7 @@ namespace GameLovers.MobileServices.Haptics.Internal
 		public void PlayPresetLoop(HapticPreset preset)
 		{
 #if UNITY_ANDROID && !UNITY_EDITOR
-			PlayWaveform(preset, RepeatLoop);
+			PlayWaveform(preset, RepeatLoop, 1f);
 #endif
 		}
 
@@ -80,6 +82,41 @@ namespace GameLovers.MobileServices.Haptics.Internal
 		}
 
 		/// <inheritdoc />
+		public void SetContinuousIntensity(float intensity01)
+		{
+#if UNITY_ANDROID && !UNITY_EDITOR
+			if (!IsSupported || !EnsureInitialized())
+			{
+				return;
+			}
+
+			int amplitude = Mathf.Clamp(Mathf.RoundToInt(intensity01 * 255f), 1, 255);
+			if (amplitude == _continuousAmplitude)
+			{
+				return;
+			}
+
+			try
+			{
+				_hasAmplitudeControl ??= _vibrator.Call<bool>("hasAmplitudeControl");
+				if (_hasAmplitudeControl != true)
+				{
+					return;
+				}
+
+				using var effect = _vibrationEffectClass.CallStatic<AndroidJavaObject>(
+					"createWaveform", new[] { 1000L }, new[] { amplitude }, RepeatLoop);
+				_vibrator.Call("vibrate", effect);
+				_continuousAmplitude = amplitude;
+			}
+			catch (System.Exception exception)
+			{
+				Debug.LogError($"[GameLovers.MobileServices] Continuous haptics failed: {exception.Message}");
+			}
+#endif
+		}
+
+		/// <inheritdoc />
 		public void Stop()
 		{
 #if UNITY_ANDROID && !UNITY_EDITOR
@@ -90,6 +127,7 @@ namespace GameLovers.MobileServices.Haptics.Internal
 
 			try
 			{
+				_continuousAmplitude = 0;
 				_vibrator.Call("cancel");
 			}
 			catch (System.Exception exception)
@@ -141,7 +179,7 @@ namespace GameLovers.MobileServices.Haptics.Internal
 			return _vibrator != null && _vibrationEffectClass != null;
 		}
 
-		private void PlayWaveform(HapticPreset preset, int repeatIndex)
+		private void PlayWaveform(HapticPreset preset, int repeatIndex, float intensityScale)
 		{
 			if (!IsSupported || !EnsureInitialized() || preset == HapticPreset.None)
 			{
@@ -149,7 +187,7 @@ namespace GameLovers.MobileServices.Haptics.Internal
 			}
 
 			// Envelope tables stay shared with the editor's visualizer so device playback is represented exactly.
-			var (timingsMs, amplitudes) = HapticEnvelopes.GetEnvelopeFor(preset);
+			var (timingsMs, amplitudes) = HapticEnvelopes.GetEnvelopeFor(preset, intensityScale);
 			try
 			{
 				using var effect = _vibrationEffectClass.CallStatic<AndroidJavaObject>(
