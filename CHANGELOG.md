@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 **Fixed**:
 - Sample headers and bottom tabs stay inside the device safe area on all four screens.
+- Dragging with the mouse scrolls sample content continuously and leaves the tabs clickable after release.
 
 ## [2.1.2] - 2026-12-24
 
