@@ -37,6 +37,8 @@ Use Mobile Services to isolate platform-specific behavior behind Unity-friendly 
 }
 ```
 
+After installation, choose **Enable and Restart** if Unity prompts to enable the Input System. To configure it manually, set **Edit > Project Settings > Player > Other Settings > Active Input Handling** to **Input System Package (New)** or **Both**, then restart the Editor.
+
 Before using permissions, notifications, ATT, or native UI:
 
 1. Create and commit the Mobile Services settings/config asset.
