@@ -4,18 +4,19 @@ using System.Threading.Tasks;
 // ReSharper disable once CheckNamespace
 namespace GameLovers.MobileServices.Device
 {
+	// Both enums share their numeric values with the iOS permissions bridge.
 	/// <summary>
 	/// Cross-platform permissions catalog.
 	/// </summary>
 	public enum AppPermission
 	{
-		Camera,
-		Microphone,
-		LocationWhenInUse,
-		LocationAlways,
-		PhotoLibrary,
-		PhotoLibraryAddOnly,
-		Notifications,
+		Camera = 0,
+		Microphone = 1,
+		LocationWhenInUse = 2,
+		LocationAlways = 3,
+		PhotoLibrary = 4,
+		PhotoLibraryAddOnly = 5,
+		Notifications = 6,
 	}
 
 	/// <summary>
@@ -23,11 +24,11 @@ namespace GameLovers.MobileServices.Device
 	/// </summary>
 	public enum PermissionStatus
 	{
-		NotDetermined, // 0
-		Denied, // 1
-		Granted, // 2
-		Restricted, // 3
-		Limited, // 4: partial access (selected photos, provisional notifications, approximate or when-in-use-only location)
+		NotDetermined = 0,
+		Denied = 1,
+		Granted = 2,
+		Restricted = 3,
+		Limited = 4, // Partial access: selected photos, provisional notifications, approximate or when-in-use-only location.
 	}
 
 	/// <summary>
