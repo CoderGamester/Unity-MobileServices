@@ -2,7 +2,7 @@
 
 Unity 6 services for local notifications, native UI, media, haptics, permissions, App Tracking Transparency, deep links, shortcuts, game services and cloud saves, gestures, and mobile build tooling.
 
-[![Unity](https://img.shields.io/badge/Unity-6000.0%20%7C%206000.3%20%7C%206000.5-blue.svg)](https://unity.com/download)
+[![Unity](https://img.shields.io/badge/Unity-6000.0%20%7C%206000.3%20%7C%206000.7-blue.svg)](https://unity.com/download)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE.md)
 [![Version](https://img.shields.io/github/v/tag/CoderGamester/Unity-MobileServices?label=version)](CHANGELOG.md)
 
@@ -15,8 +15,8 @@ Use Mobile Services to isolate platform-specific behavior behind Unity-friendly 
 | Item | Current policy |
 | --- | --- |
 | Minimum Unity version | `6000.0` |
-| Reference streams | `6000.0.x`, `6000.3.x`, `6000.5.x` |
-| Reference editors | `6000.0.81f1`, `6000.3.21f1`, `6000.5.7f1` (primary) |
+| Reference streams | `6000.0.x`, `6000.3.x`, `6000.7.x` |
+| Reference editors | `6000.0.87f1`, `6000.3.31f1`, `6000.7.1f1` |
 | Render pipeline | Pipeline-neutral |
 | Validation status | Compatibility target; do not treat a stream as validated until the repository matrix records it. |
 
@@ -32,7 +32,7 @@ Use Mobile Services to isolate platform-specific behavior behind Unity-friendly 
 ```json
 {
   "dependencies": {
-    "com.gamelovers.mobileservices": "https://github.com/CoderGamester/Unity-MobileServices.git#2.0.0"
+    "com.gamelovers.mobileservices": "https://github.com/CoderGamester/Unity-MobileServices.git#2.1.1"
   }
 }
 ```
@@ -51,24 +51,45 @@ Without persisted configuration, the build postprocessor has no configuration to
 Create owners during application startup and dispose them during teardown. Scheduling a notification transfers it to the operating system; disposing its service does not cancel already-scheduled OS notifications.
 
 ```csharp
-using System;
 using GameLovers.MobileServices.Haptics;
+using GameLovers.MobileServices.NativeUi;
 using GameLovers.MobileServices.Notifications;
 using Unity.Notifications.Android;
+using UnityEngine;
 
-var haptics = new HapticsService();
-haptics.Play(HapticPreset.Selection);
+public sealed class MobileServicesExample : MonoBehaviour
+{
+    private HapticsService _haptics;
+    private MobileNotificationService _notifications;
 
-var notifications = new MobileNotificationService(
-    new GameNotificationChannel("default", "Default", "General notifications"));
+    private async void Start()
+    {
+        _haptics = new HapticsService();
+        _notifications = new MobileNotificationService(
+            new GameNotificationChannel("default", "Default", "General notifications"));
+        _haptics.PlayPreset(HapticPreset.Selection);
 
-// Keep this owner and call Dispose when your application service is torn down.
-IDisposable ownedNotifications = notifications;
+        int choice = await NativeUiService.ShowAlertPopUpAsync(
+            false, false, "Mobile Services", "The service is ready.",
+            new AlertButton { Text = "Continue", Style = AlertButtonStyle.Default });
+        Debug.Log($"Alert choice: {choice}");
+    }
+
+    private void OnDestroy()
+    {
+        _notifications?.Dispose();
+        _haptics?.Dispose();
+    }
+}
 ```
 
 Use the specific subsystem namespaces—`Notifications`, `Haptics`, `NativeUi`, and `Device`—rather than assuming one umbrella import exposes every type.
 
-For safe-area UI padding, use `com.gamelovers.uiservice` (`SafeAreaPanelView`/`SafeAreaContainer`).
+Attach `MobileServicesExample` to an active GameObject and enter Play Mode. The Game view shows a mock alert. Click **Continue** to see `Alert choice: 0` in the Console. Verify physical haptics and OS notification delivery on a device.
+
+**Upgrading to 2.1.0?** Custom `IHapticsService` implementations and mocks must implement `PlayPreset(HapticPreset preset, float intensityScale)`. Existing calls to the one-argument overload still work.
+
+For safe-area padding with UI Service 1.3.0, use [`SafeAreaHelperView`](https://github.com/CoderGamester/Unity-UiService/blob/1.3.0/Runtime/Views/SafeAreaHelperView.cs).
 
 ## Services
 
