@@ -4,6 +4,7 @@ using GameLovers.MobileServices.Gestures;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
+using Screen = UnityEngine.Device.Screen;
 
 // ReSharper disable once CheckNamespace
 namespace GameLovers.MobileServices.Samples
@@ -21,6 +22,7 @@ namespace GameLovers.MobileServices.Samples
 		private UIDocument _document;
 		private VisualElement _boundHost;
 		private VisualElement _boundRoot;
+		private Vector4? _safeAreaInsets;
 		private MobileServicesSampleScrollController _scrollController;
 		private GestureController _gestureController;
 		private readonly Dictionary<int, Button> _pressedButtons = new Dictionary<int, Button>();
@@ -37,6 +39,7 @@ namespace GameLovers.MobileServices.Samples
 		private void Update()
 		{
 			EnsureUiBound();
+			RefreshSafeArea();
 		}
 
 		private void Start()
@@ -100,6 +103,7 @@ namespace GameLovers.MobileServices.Samples
 			_scrollController?.Dispose();
 			_boundRoot = root;
 			_boundHost = host;
+			_safeAreaInsets = null;
 			_scrollController = MobileServicesSampleScrollController.Attach(root.Q<ScrollView>(), root, host, _gestureController);
 			root.RegisterCallback<PointerDownEvent>(OnButtonPointerDown, TrickleDown.TrickleDown);
 			root.RegisterCallback<PointerUpEvent>(OnButtonPointerUp, TrickleDown.TrickleDown);
@@ -122,6 +126,30 @@ namespace GameLovers.MobileServices.Samples
 				}
 				host.Add(button);
 			}
+		}
+
+		private void RefreshSafeArea()
+		{
+			var layout = _boundHost?.parent;
+			var panel = layout?.panel;
+			if (panel == null || panel.scaledPixelsPerPoint <= 0f) return;
+
+			var safeArea = Screen.safeArea;
+			if (safeArea.width <= 0f || safeArea.height <= 0f) return;
+
+			// Screen pixels use a bottom-left origin. UI Toolkit padding uses panel points.
+			var insets = new Vector4(
+				Mathf.Max(0f, safeArea.xMin),
+				Mathf.Max(0f, Screen.height - safeArea.yMax),
+				Mathf.Max(0f, Screen.width - safeArea.xMax),
+				Mathf.Max(0f, safeArea.yMin)) / panel.scaledPixelsPerPoint;
+			if (_safeAreaInsets == insets) return;
+
+			_safeAreaInsets = insets;
+			layout.style.paddingLeft = insets.x;
+			layout.style.paddingTop = insets.y;
+			layout.style.paddingRight = insets.z;
+			layout.style.paddingBottom = insets.w;
 		}
 
 		private static Button GetButton(EventBase evt)
