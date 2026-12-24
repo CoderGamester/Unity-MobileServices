@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using GameLovers.MobileServices.Notifications;
 using NUnit.Framework;
 using UnityEngine;
@@ -10,14 +11,31 @@ namespace GameLoversEditor.MobileServices.Tests
 {
 	public class GameNotificationsMonoBehaviourOpenedTest
 	{
+		private sealed class SchedulableNotification : EditorGameNotification, IGameNotification
+		{
+			public bool WasScheduled { get; set; }
+
+			bool IGameNotification.Scheduled => WasScheduled;
+		}
+
 		private sealed class FakePlatform : IGameNotificationsPlatform
 		{
 			public IGameNotification LastOpened;
 
+			public List<IGameNotification> ScheduledNotifications { get; } = new List<IGameNotification>();
+
 			public event Action<IGameNotification> NotificationReceived { add { } remove { } }
 
-			public IGameNotification CreateNotification() => new EditorGameNotification();
-			public void ScheduleNotification(IGameNotification gameNotification) { }
+			public IGameNotification CreateNotification() => new SchedulableNotification();
+
+			public void ScheduleNotification(IGameNotification gameNotification)
+			{
+				ScheduledNotifications.Add(gameNotification);
+				if (gameNotification is SchedulableNotification notification)
+				{
+					notification.WasScheduled = true;
+				}
+			}
 			public void CancelNotification(int notificationId) { }
 			public void DismissNotification(int notificationId) { }
 			public void CancelAllScheduledNotifications() { }
@@ -110,6 +128,122 @@ namespace GameLoversEditor.MobileServices.Tests
 
 			Assert.AreEqual(2, _openedCount);
 			Assert.AreEqual("game://b", _lastOpened.Notification.Data);
+		}
+
+		[TestCase(OperatingMode.Queue)]
+		[TestCase(OperatingMode.QueueAndClear)]
+		[TestCase(OperatingMode.QueueClearAndReschedule)]
+		// ADMIT: GameNotificationsMonoBehaviour.OnForegrounding could discard a follow-up queued by an opened-notification listener.
+		// RCR: GameNotificationsMonoBehaviour.cs OnForegrounding — reverse RestorePendingNotifications / PublishOpenedNotification
+		// → RED in all three modes (pending count expected 1, but was 0). 2026-12-23
+		public void Refocus_OpenedListenerQueuesFutureNotification_SchedulesItOnceOnBackground(OperatingMode mode)
+		{
+			const string NotificationsKey = "notifications";
+			var previousValue = PlayerPrefs.HasKey(NotificationsKey) ? PlayerPrefs.GetString(NotificationsKey) : null;
+			PlayerPrefs.DeleteKey(NotificationsKey);
+
+			try
+			{
+				_service.Mode = mode;
+				_service.AttachPlatform(_platform);
+				_platform.LastOpened = Opened(9, "game://shop");
+				var followUp = new EditorGameNotification
+				{
+					Id = 10,
+					Title = "Follow-up",
+					DeliveryTime = DateTime.Now.AddHours(1)
+				};
+				_service.OnNotificationOpened += _ => _service.ScheduleNotification(followUp);
+
+				Refocus();
+
+				Assert.AreEqual(1, _openedCount);
+				Assert.AreEqual(1, _service.PendingNotifications.Count, "The follow-up must survive foreground restore.");
+				Assert.AreSame(followUp, _service.PendingNotifications[0].Notification);
+				Assert.IsEmpty(_platform.ScheduledNotifications);
+
+				_host.SendMessage("OnApplicationFocus", false);
+
+				CollectionAssert.AreEqual(new[] { followUp }, _platform.ScheduledNotifications);
+			}
+			finally
+			{
+				if (previousValue == null)
+				{
+					PlayerPrefs.DeleteKey(NotificationsKey);
+				}
+				else
+				{
+					PlayerPrefs.SetString(NotificationsKey, previousValue);
+				}
+			}
+		}
+
+		[Test]
+		// ADMIT: GameNotificationsMonoBehaviour.OnApplicationFocus must persist queued notifications for foreground restore.
+		// RCR: GameNotificationsMonoBehaviour.cs OnApplicationFocus — serialize the unwrapped list → RED
+		// (restored notification count expected 2, but was 0). 2026-12-23
+		public void Refocus_TwoFutureNotificationsWerePersisted_RestoresBothWithOriginalValues()
+		{
+			const string NotificationsKey = "notifications";
+			var previousValue = PlayerPrefs.HasKey(NotificationsKey) ? PlayerPrefs.GetString(NotificationsKey) : null;
+			PlayerPrefs.DeleteKey(NotificationsKey);
+
+			try
+			{
+				_service.Mode = OperatingMode.Queue;
+				_service.AutoBadging = false;
+				_service.AttachPlatform(_platform);
+
+				var deliveryTime = DateTime.Now.AddHours(1).AddTicks(37);
+				var withoutBadge = new SchedulableNotification
+				{
+					Id = 201,
+					Title = "First reminder",
+					Data = "game://rewards/daily",
+					DeliveryTime = deliveryTime
+				};
+				var withBadge = new SchedulableNotification
+				{
+					Id = 202,
+					Title = "Second reminder",
+					Data = "game://shop/offer",
+					DeliveryTime = deliveryTime.AddMinutes(5),
+					BadgeNumber = 4
+				};
+				_service.ScheduleNotification(withoutBadge);
+				_service.ScheduleNotification(withBadge);
+
+				_host.SendMessage("OnApplicationFocus", false);
+				CollectionAssert.AreEquivalent(new[] { withoutBadge, withBadge }, _platform.ScheduledNotifications);
+
+				Refocus();
+
+				Assert.AreEqual(2, _service.PendingNotifications.Count, "Both future notifications must be restored.");
+				AssertRestoredNotification(withoutBadge);
+				AssertRestoredNotification(withBadge);
+			}
+			finally
+			{
+				if (previousValue == null)
+				{
+					PlayerPrefs.DeleteKey(NotificationsKey);
+				}
+				else
+				{
+					PlayerPrefs.SetString(NotificationsKey, previousValue);
+				}
+			}
+		}
+
+		private void AssertRestoredNotification(IGameNotification expected)
+		{
+			var restored = _service.PendingNotifications.Find(pending => pending.Notification.Id == expected.Id);
+			Assert.IsNotNull(restored, $"Expected restored notification ID {expected.Id}.");
+			Assert.AreNotSame(expected, restored.Notification);
+			Assert.AreEqual(expected.Data, restored.Notification.Data);
+			Assert.AreEqual(expected.DeliveryTime?.ToBinary(), restored.Notification.DeliveryTime?.ToBinary());
+			Assert.AreEqual(expected.BadgeNumber, restored.Notification.BadgeNumber);
 		}
 
 		private static EditorGameNotification Opened(int id, string data) =>

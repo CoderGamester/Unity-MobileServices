@@ -317,8 +317,7 @@ namespace GameLoversEditor.MobileServices.Tests
 		// pending list instance this service exposes rather than by GameObject name.
 		private GameNotificationsMonoBehaviour ResolveHost()
 		{
-			var matches = UnityEngine.Object
-				.FindObjectsByType<GameNotificationsMonoBehaviour>()
+			var matches = Resources.FindObjectsOfTypeAll<GameNotificationsMonoBehaviour>()
 				.Where(host => ReferenceEquals(host.PendingNotifications, _service.PendingNotifications))
 				.ToArray();
 

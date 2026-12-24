@@ -1,6 +1,6 @@
 # Mobile Services Samples
 
-> **Unity compatibility:** Minimum Unity version `6000.0`; reference streams are `6000.0.x`, `6000.3.x`, and `6000.5.x`. Mobile Services is pipeline-neutral. See the [package compatibility matrix](../../README.md#unity-compatibility).
+> **Unity compatibility:** Mobile Services is pipeline-neutral. See the [package compatibility matrix](../../README.md#unity-compatibility).
 
 Import the single **Mobile Services Samples** entry from Package Manager. It is one sample player with four views connected by persistent bottom tabs: **Overview**, **Haptics**, **Notifications**, and **Links**.
 

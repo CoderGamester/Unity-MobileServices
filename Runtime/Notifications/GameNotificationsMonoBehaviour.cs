@@ -39,6 +39,7 @@ namespace GameLovers.MobileServices.Notifications
     /// </summary>
     public sealed class GameNotificationsMonoBehaviour : MonoBehaviour
     {
+        private const string NotificationsKey = "notifications";
 
         // Minimum amount of time that a notification should be into the future before it's queued when we background.
         private static readonly TimeSpan _minimumNotificationTime = new TimeSpan(0, 0, 2);
@@ -263,7 +264,10 @@ namespace GameLovers.MobileServices.Notifications
             }
 
             // Save to disk
-            PlayerPrefs.SetString("notifications", JsonUtility.ToJson(notificationsToSave));
+            PlayerPrefs.SetString(NotificationsKey, JsonUtility.ToJson(new PersistedNotifications
+            {
+                Entries = notificationsToSave
+            }));
         }
 
         /// <summary>
@@ -491,9 +495,8 @@ namespace GameLovers.MobileServices.Notifications
             notification.Id.HasValue ? notification.Id.Value.ToString() : notification.Title + "|" + notification.Body;
 
         // The platforms only expose the last opened notification, so a repeat read is skipped by key.
-        private void PublishOpenedNotification()
+        private void PublishOpenedNotification(IGameNotification opened)
         {
-            var opened = _platform.GetLastOpenedNotification();
             if (opened == null)
             {
                 return;
@@ -529,15 +532,21 @@ namespace GameLovers.MobileServices.Notifications
             }
         }
 
-        // Clear foreground notifications and reschedule stuff from a file
         private void OnForegrounding()
         {
-            PublishOpenedNotification();
+            var opened = _platform.GetLastOpenedNotification();
+            RestorePendingNotifications();
+            PublishOpenedNotification(opened);
+        }
+
+        private void RestorePendingNotifications()
+        {
             PendingNotifications.Clear();
             _platform.OnForeground();
 
             // Deserialize saved items
-            var notifications = JsonUtility.FromJson<List<SerializableNotification>>(PlayerPrefs.GetString("notifications"));
+            var snapshot = JsonUtility.FromJson<PersistedNotifications>(PlayerPrefs.GetString(NotificationsKey));
+            var notifications = snapshot?.Entries;
 
             // Foregrounding
             if ((Mode & OperatingMode.ClearOnForegrounding) == OperatingMode.ClearOnForegrounding)
@@ -581,6 +590,11 @@ namespace GameLovers.MobileServices.Notifications
                     }
                 }
             }
+        }
+        [Serializable]
+        private sealed class PersistedNotifications
+        {
+            public List<SerializableNotification> Entries;
         }
     }
 }
