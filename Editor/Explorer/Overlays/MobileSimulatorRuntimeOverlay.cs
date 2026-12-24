@@ -234,43 +234,30 @@ namespace GameLovers.MobileServices.Editor.Explorer.Overlays
 			internal OverlayController(UIDocument document)
 			{
 				_document = document;
-				_root = document.rootVisualElement;
-				_root.style.flexGrow = 1;
-				// Root must not absorb input — only the scrim of an active mock should be modal.
-				_root.pickingMode = PickingMode.Ignore;
-				_root.style.backgroundColor = Color.clear;
 
 				_commonSheet = FindStyleSheet(CommonStyleName);
 				_iosSheet = FindStyleSheet(IosStyleName);
 				_androidSheet = FindStyleSheet(AndroidStyleName);
+				_root = new VisualElement { name = "simulator-root", pickingMode = PickingMode.Ignore };
+				_root.AddToClassList("simulator-root");
+				_root.style.flexGrow = 1;
+				_root.style.position = Position.Absolute;
+				_root.style.left = 0;
+				_root.style.top = 0;
+				_root.style.right = 0;
+				_root.style.bottom = 0;
+				_root.style.backgroundColor = Color.clear;
 				if (_commonSheet != null)
 				{
 					_root.styleSheets.Add(_commonSheet);
 				}
-
-				var rootContainer = new VisualElement { name = "simulator-root" };
-				rootContainer.AddToClassList("simulator-root");
-				rootContainer.style.flexGrow = 1;
-				rootContainer.style.position = Position.Absolute;
-				rootContainer.style.left = 0;
-				rootContainer.style.top = 0;
-				rootContainer.style.right = 0;
-				rootContainer.style.bottom = 0;
-				// Override the dark background — the overlay must let the underlying Game / Simulator
-				// viewport show through. Mock scrims (when an alert or permission dialog is active)
-				// re-introduce their own dimming via the .mock-scrim USS rule.
-				rootContainer.style.backgroundColor = Color.clear;
-				// Empty stage must not steal clicks from the game. The scrim element inside an
-				// active mock has its own (default) picking mode and re-absorbs input on its own.
-				rootContainer.pickingMode = PickingMode.Ignore;
-				_root.Add(rootContainer);
 
 				_stage = new VisualElement { name = "simulator-stage" };
 				_stage.AddToClassList("simulator-stage");
 				// The stage fills the screen but must not become the top panel's idle hit target.
 				// Active mock children retain PickingMode.Position and remain intentionally modal.
 				_stage.pickingMode = PickingMode.Ignore;
-				rootContainer.Add(_stage);
+				_root.Add(_stage);
 
 				_watermark = new VisualElement { name = "simulator-watermark" };
 				_watermark.AddToClassList("simulator-watermark");
@@ -279,10 +266,11 @@ namespace GameLovers.MobileServices.Editor.Explorer.Overlays
 				_platformLabel = new Label();
 				_platformLabel.AddToClassList("simulator-platform-label");
 				_watermark.Add(_platformLabel);
-				rootContainer.Add(_watermark);
+				_root.Add(_watermark);
 
 				ApplyPlatformSheet(MobileSimulatorState.Platform);
 				ApplyEnabledState(MobileSimulatorState.Enabled);
+				AttachOverlay();
 
 				MobileSimulatorState.EnabledChanged += OnEnabledChanged;
 				MobileSimulatorState.PlatformChanged += OnPlatformChanged;
@@ -451,7 +439,19 @@ namespace GameLovers.MobileServices.Editor.Explorer.Overlays
 					_document.enabled = true;
 				}
 
+				AttachOverlay();
 				SetOverlayPriority(true);
+			}
+
+			private void AttachOverlay()
+			{
+				// UIDocument recreates its root when it is re-enabled.
+				var documentRoot = _document.rootVisualElement;
+				if (_root.parent == documentRoot) return;
+				documentRoot.style.flexGrow = 1;
+				documentRoot.style.backgroundColor = Color.clear;
+				documentRoot.pickingMode = PickingMode.Ignore;
+				documentRoot.Add(_root);
 			}
 
 			private void ClearStage()
