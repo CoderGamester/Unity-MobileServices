@@ -3,7 +3,7 @@ name: release-preflight
 
 on:
   pull_request:
-    branches: [master]
+    branches: [master, develop]
     types: [opened, synchronize, reopened, edited, closed]
 
 permissions:
@@ -15,7 +15,11 @@ concurrency:
 
 jobs:
   preflight:
-    if: github.event.action != 'closed'
+    if: >-
+      github.event.action != 'closed' &&
+      (github.base_ref == 'master' ||
+       (github.event.pull_request.head.repo.full_name == github.repository &&
+        startsWith(github.head_ref, 'release/preflight-')))
     runs-on: ubuntu-latest
     steps:
       # Preflight checks actual LFS assets, so fetch them with the checkout.
@@ -32,7 +36,7 @@ jobs:
         with:
           repository: CoderGamester/Frameworks
           # Pin the shared checks so reruns use the same release rules.
-          ref: 88847f2109692a10f18de4f4df5e0432909cdd7c
+          ref: 242e80c9bfc69e3cb304bce07ec962054edfbcd7
           path: .release-tooling
           sparse-checkout: .agents/skills/unity-package-release/scripts
           persist-credentials: false
@@ -46,6 +50,10 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Check UTC dates before installing the workflow
+        if: github.base_ref == 'develop'
+        run: python3 -m unittest discover -s .release-tooling/.agents/skills/unity-package-release/scripts -p test_release_dates.py
+
       - name: Preflight
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -55,7 +63,7 @@ jobs:
             --event "$GITHUB_EVENT_PATH"
 
   notify-release:
-    if: github.event.action == 'closed' && github.event.pull_request.merged == true
+    if: github.base_ref == 'master' && github.event.action == 'closed' && github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     steps:
       - name: Notify the host release workflow
