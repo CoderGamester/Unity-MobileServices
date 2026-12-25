@@ -11,6 +11,9 @@ namespace GameLovers.MobileServices.Editor.NativeBuild
 		private static MobileServicesConfig _activeConfig;
 		private static string _activeIdentity;
 
+		/// <summary>Identifies the active override, or returns an empty string outside a scoped build.</summary>
+		public static string ActiveIdentity => _activeIdentity ?? string.Empty;
+
 		/// <summary>
 		/// Returns the active override or the unique persisted configuration; returns false when neither exists.
 		/// </summary>
@@ -23,9 +26,6 @@ namespace GameLovers.MobileServices.Editor.NativeBuild
 			}
 			return MobileServicesConfig.TryGetPersistedConfig(out config);
 		}
-
-		/// <summary>Identifies the active override, or returns an empty string outside a scoped build.</summary>
-		public static string ActiveIdentity => _activeIdentity ?? string.Empty;
 
 		/// <summary>Pushes one configured clone for the lifetime of the returned scope.</summary>
 		public static IDisposable Push(string identity, Action<MobileServicesConfig> configure)

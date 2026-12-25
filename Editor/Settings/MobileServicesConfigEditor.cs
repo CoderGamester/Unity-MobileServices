@@ -322,7 +322,7 @@ namespace GameLovers.MobileServices.Editor.Settings
 
 		private Button BuildScanButton(MobileServicesConfig config)
 		{
-			var btn = new Button(() =>
+			var button = new Button(() =>
 			{
 				var result = MobileServicesScanner.Scan();
 				var warnings = result.GetConfigurationWarnings(config);
@@ -333,13 +333,13 @@ namespace GameLovers.MobileServices.Editor.Settings
 				}
 				Debug.LogWarning("[GameLovers.MobileServices] Project scan found configuration warnings:\n- " + string.Join("\n- ", warnings));
 			}) { text = "Scan project for configuration warnings" };
-			btn.style.marginTop = 2;
-			return btn;
+			button.style.marginTop = 2;
+			return button;
 		}
 
 		private Button BuildSuggestCopyButton(MobileServicesConfig config)
 		{
-			var btn = new Button(() =>
+			var button = new Button(() =>
 			{
 				foreach (AppPermission p in Enum.GetValues(typeof(AppPermission)))
 				{
@@ -358,8 +358,8 @@ namespace GameLovers.MobileServices.Editor.Settings
 				serializedObject.Update();
 				UpdateStatus(config);
 			}) { text = "Fill missing English descriptions with suggested copy" };
-			btn.style.marginTop = 2;
-			return btn;
+			button.style.marginTop = 2;
+			return button;
 		}
 
 		private static VisualElement BuildPrivacyNutritionButton(MobileServicesConfig config)
@@ -368,42 +368,42 @@ namespace GameLovers.MobileServices.Editor.Settings
 			output.style.minHeight = 120;
 			output.style.whiteSpace = WhiteSpace.Normal;
 
-			var btn = new Button(() => output.value = BuildPrivacyNutritionMarkdown(config))
+			var button = new Button(() => output.value = BuildPrivacyNutritionMarkdown(config))
 			{
 				text = "Generate iOS Privacy Nutrition Label draft",
 			};
-			btn.style.marginTop = 2;
+			button.style.marginTop = 2;
 
 			var wrapper = new VisualElement();
-			wrapper.Add(btn);
+			wrapper.Add(button);
 			wrapper.Add(output);
 			return wrapper;
 		}
 
 		private static string BuildPrivacyNutritionMarkdown(MobileServicesConfig config)
 		{
-			var sb = new StringBuilder();
-			sb.AppendLine("# Privacy Nutrition Label (draft)");
-			sb.AppendLine();
-			sb.AppendLine("Generated from the Mobile Services Config asset. Review and refine before App Store submission.");
-			sb.AppendLine();
-			sb.AppendLine("## Data Used to Track You");
-			sb.AppendLine(config.Capabilities.AppTracking
+			var markdown = new StringBuilder();
+			markdown.AppendLine("# Privacy Nutrition Label (draft)");
+			markdown.AppendLine();
+			markdown.AppendLine("Generated from the Mobile Services Config asset. Review and refine before App Store submission.");
+			markdown.AppendLine();
+			markdown.AppendLine("## Data Used to Track You");
+			markdown.AppendLine(config.Capabilities.AppTracking
 				? "- Identifiers (advertising / device IDs) — App Tracking Transparency is enabled."
 				: "- (none — App Tracking is disabled)");
-			sb.AppendLine();
-			sb.AppendLine("## Data Linked to You");
+			markdown.AppendLine();
+			markdown.AppendLine("## Data Linked to You");
 			foreach (AppPermission p in Enum.GetValues(typeof(AppPermission)))
 			{
 				if (MobileServicesConfig.GetIosUsageKey(p) == null) continue;
 				var copy = config.GetUsageDescriptionEn(p);
 				if (string.IsNullOrWhiteSpace(copy)) continue;
-				sb.AppendLine($"- **{p}** — {copy}");
+				markdown.AppendLine($"- **{p}** — {copy}");
 			}
-			sb.AppendLine();
-			sb.AppendLine("## Data Not Collected");
-			sb.AppendLine("- (review the bound services and document anything that is genuinely not collected)");
-			return sb.ToString();
+			markdown.AppendLine();
+			markdown.AppendLine("## Data Not Collected");
+			markdown.AppendLine("- (review the bound services and document anything that is genuinely not collected)");
+			return markdown.ToString();
 		}
 	}
 }

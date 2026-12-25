@@ -58,7 +58,6 @@ namespace GameLovers.MobileServices.Gestures
         /// </summary>
         public float TravelDistance;
 
-        // Accumulated sum of all normalized movement vectors.
         private Vector2 _accumulatedNormalized;
 
         public ActiveGesture(int inputId, Vector2 startPosition, double startTime)
@@ -79,22 +78,19 @@ namespace GameLovers.MobileServices.Gestures
             Vector2 toNewPosition = position - EndPosition;
             float distanceMoved = toNewPosition.magnitude;
 
-            // Set new end time
+            // A stationary release still updates the duration.
             EndTime = time;
 
             if (Mathf.Approximately(distanceMoved, 0))
             {
-                // Skipping point that is in the same position as the last one
                 return;
             }
 
-            // Normalize
             toNewPosition /= distanceMoved;
 
             Samples++;
             Vector2 toNewEndPosition = (position - StartPosition).normalized;
 
-            // Set new end position and previous positions
             PreviousPosition = EndPosition;
             EndPosition = position;
 

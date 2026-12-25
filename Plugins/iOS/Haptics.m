@@ -281,9 +281,7 @@ void _GameLoversHapticsLoopStart(int presetId)
 
 void _GameLoversHapticsCustom(float intensity, float durationMs)
 {
-    // UIKit feedback generators don't expose intensity directly. We approximate by mapping the
-    // [0,1] intensity to one of three impact styles, fire it, and (if duration > ~150ms) loop a
-    // similar pattern until the C# auto-stop coroutine fires _GameLoversHapticsStop().
+    // The impact style approximates intensity. The managed auto-stop ends repeating impacts.
     dispatch_async(dispatch_get_main_queue(), ^{
         UIImpactFeedbackStyle style;
         if (intensity < 0.34f)
@@ -300,11 +298,9 @@ void _GameLoversHapticsCustom(float intensity, float durationMs)
         }
         GLHapticsPlayImpact(style, 1.0f);
 
-        // Custom haptics with finite duration > ~150ms loop the chosen style on a timer until Stop.
         if (durationMs > 150.0f)
         {
             GLHapticsCancelLoopTimer();
-            // Re-use the loop timer infrastructure: pretend it's the matching impact preset.
             switch (style)
             {
                 case UIImpactFeedbackStyleLight:  gLoopPresetId = GLHapticPresetIdImpactLight;  break;
