@@ -17,6 +17,13 @@ namespace GameLovers.MobileServices.Device
 
 		private const float LevelChangeThreshold = 0.01f;
 
+#if UNITY_EDITOR
+		// Editor-only simulator hook. EditorPlatformSimulator flips this then calls
+		// SimulateLowPowerModeChanged() to fan the change through to subscribers, mirroring
+		// what NSProcessInfoPowerStateDidChangeNotification would do on iOS.
+		internal static bool EditorLowPowerModeOverride;
+#endif
+
 		private readonly DeviceServicesHost _host;
 
 		private float _lastLevel;
@@ -155,12 +162,5 @@ namespace GameLovers.MobileServices.Device
 			return false;
 #endif
 		}
-
-#if UNITY_EDITOR
-		// Editor-only simulator hook. EditorPlatformSimulator flips this then calls
-		// SimulateLowPowerModeChanged() to fan the change through to subscribers, mirroring
-		// what NSProcessInfoPowerStateDidChangeNotification would do on iOS.
-		internal static bool EditorLowPowerModeOverride;
-#endif
 	}
 }
