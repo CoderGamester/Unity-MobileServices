@@ -12,14 +12,12 @@ namespace GameLovers.MobileServices.Haptics.Internal
 	internal sealed class HapticsHost : MonoBehaviour
 	{
 		private Coroutine _activeCoroutine;
-		private Action _onStop;
 
 		/// <summary>Schedules a one-time stop after <paramref name="delaySeconds"/> real-time seconds.</summary>
 		public void ScheduleStop(float delaySeconds, Action onStop)
 		{
 			Cancel();
-			_onStop = onStop;
-			_activeCoroutine = StartCoroutine(StopAfterDelay(delaySeconds));
+			_activeCoroutine = StartCoroutine(StopAfterDelay(delaySeconds, onStop));
 		}
 
 		/// <summary>Cancels any pending auto-stop. Does not invoke the stop callback.</summary>
@@ -30,16 +28,13 @@ namespace GameLovers.MobileServices.Haptics.Internal
 				StopCoroutine(_activeCoroutine);
 				_activeCoroutine = null;
 			}
-			_onStop = null;
 		}
 
-		private IEnumerator StopAfterDelay(float delaySeconds)
+		private IEnumerator StopAfterDelay(float delaySeconds, Action onStop)
 		{
 			yield return new WaitForSecondsRealtime(delaySeconds);
-			var callback = _onStop;
-			_onStop = null;
 			_activeCoroutine = null;
-			callback?.Invoke();
+			onStop?.Invoke();
 		}
 
 		private void OnDestroy()

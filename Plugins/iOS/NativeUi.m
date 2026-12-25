@@ -8,47 +8,179 @@ NSString *ToNSString(char* string) {
     return [NSString stringWithUTF8String:string];
 }
 
-typedef void (*AlertButtonCallback)(const char * str);
+typedef void (*AlertButtonCallback)(int64_t requestId, int buttonIndex);
 
-static UIAlertController *GameLoversCurrentAlert;
+static const int GameLoversDismissedButtonIndex = -1;
 
-void _GameLoversAlertMessage (bool isSheet, char* title, char* message, char* buttonsText[], int buttonsStyle[], int buttonsLength, AlertButtonCallback buttonCallback)
+@interface GameLoversAlertPresentation : NSObject <UIPopoverPresentationControllerDelegate>
+@property(nonatomic) int64_t requestId;
+@property(nonatomic, strong) UIAlertController *controller;
+@property(nonatomic) AlertButtonCallback callback;
+@end
+
+static int64_t GameLoversLatestAlertId;
+static GameLoversAlertPresentation *GameLoversRequestedAlert;
+static GameLoversAlertPresentation *GameLoversPresentedAlert;
+static BOOL GameLoversAlertTransitioning;
+
+static void GameLoversAdvanceAlertPresentation(void);
+
+static void GameLoversHandleAlertResult(int64_t requestId, int buttonIndex)
 {
-    UIAlertControllerStyle style = isSheet ? UIAlertControllerStyleActionSheet : UIAlertControllerStyleAlert;
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:ToNSString(title) message:ToNSString(message) preferredStyle:style];
-
-    for (int i = 0; i < buttonsLength; i++)
+    GameLoversAlertPresentation *request = GameLoversRequestedAlert;
+    if (request == nil || request.requestId != requestId)
     {
-        NSString *buttonText = ToNSString(buttonsText[i]);
-        UIAlertAction * button = [UIAlertAction actionWithTitle:buttonText style:(UIAlertActionStyle)buttonsStyle[i] handler:^(UIAlertAction * action)
-        {
-            GameLoversCurrentAlert = nil;
-            buttonCallback((char*)[buttonText UTF8String]);
-        }];
-        [alert addAction:button];
+        return;
     }
 
+    GameLoversRequestedAlert = nil;
     dispatch_async(dispatch_get_main_queue(), ^{
-        void (^presentAlert)(void) = ^{
-            GameLoversCurrentAlert = alert;
-            [UnityGetGLViewController() presentViewController:alert animated:YES completion:nil];
+        GameLoversAdvanceAlertPresentation();
+    });
+    request.callback(requestId, buttonIndex);
+}
+
+@implementation GameLoversAlertPresentation
+
+- (void)presentationControllerDidDismiss:(UIPresentationController *)presentationController
+{
+    GameLoversHandleAlertResult(self.requestId, GameLoversDismissedButtonIndex);
+}
+
+- (void)popoverPresentationControllerDidDismissPopover:(UIPopoverPresentationController *)popoverPresentationController
+{
+    GameLoversHandleAlertResult(self.requestId, GameLoversDismissedButtonIndex);
+}
+
+@end
+
+static void GameLoversAdvanceAlertPresentation(void)
+{
+    if (GameLoversAlertTransitioning)
+    {
+        return;
+    }
+
+    GameLoversAlertPresentation *presented = GameLoversPresentedAlert;
+    if (presented != nil && presented.controller.presentingViewController == nil)
+    {
+        GameLoversPresentedAlert = nil;
+        presented = nil;
+    }
+
+    GameLoversAlertPresentation *requested = GameLoversRequestedAlert;
+    if (presented == requested)
+    {
+        return;
+    }
+
+    if (presented != nil)
+    {
+        GameLoversAlertTransitioning = YES;
+        void (^afterDismiss)(void) = ^{
+            GameLoversPresentedAlert = nil;
+            GameLoversAlertTransitioning = NO;
+            GameLoversAdvanceAlertPresentation();
         };
-        if (GameLoversCurrentAlert != nil)
+
+        // UIKit can already be dismissing a tapped action. Wait for it before presenting the replacement.
+        UIAlertController *controller = presented.controller;
+        if (controller.isBeingDismissed &&
+            [controller.transitionCoordinator animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> context) {
+                afterDismiss();
+            }])
         {
-            [GameLoversCurrentAlert dismissViewControllerAnimated:NO completion:presentAlert];
+            return;
+        }
+
+        [controller dismissViewControllerAnimated:requested == nil completion:afterDismiss];
+        return;
+    }
+
+    UIViewController *root = UnityGetGLViewController();
+    if (root == nil || root.presentedViewController != nil)
+    {
+        GameLoversHandleAlertResult(requested.requestId, GameLoversDismissedButtonIndex);
+        return;
+    }
+
+    UIAlertController *controller = requested.controller;
+    // UIKit owns the presentation delegate for ordinary alerts.
+    if (controller.preferredStyle == UIAlertControllerStyleActionSheet)
+    {
+        UIPopoverPresentationController *popover = controller.popoverPresentationController;
+        if (popover != nil)
+        {
+            popover.delegate = requested;
+            popover.sourceView = root.view;
+            popover.sourceRect = CGRectMake(CGRectGetMidX(root.view.bounds), CGRectGetMidY(root.view.bounds), 0, 0);
+            popover.permittedArrowDirections = 0;
         }
         else
         {
-            presentAlert();
+            controller.presentationController.delegate = requested;
         }
+    }
+
+    GameLoversPresentedAlert = requested;
+    GameLoversAlertTransitioning = YES;
+    [root presentViewController:controller animated:YES completion:^{
+        GameLoversAlertTransitioning = NO;
+        GameLoversAdvanceAlertPresentation();
+    }];
+}
+
+void _GameLoversAlertMessage(int64_t requestId, bool isSheet, char *title, char *message, char **buttonsText,
+                            int *buttonsStyle, int buttonsLength, AlertButtonCallback buttonCallback)
+{
+    // Copy the marshaled strings and styles before the managed call returns.
+    NSString *alertTitle = ToNSString(title);
+    NSString *alertMessage = ToNSString(message);
+    NSMutableArray<NSString *> *labels = [NSMutableArray arrayWithCapacity:buttonsLength];
+    NSMutableArray<NSNumber *> *styles = [NSMutableArray arrayWithCapacity:buttonsLength];
+    for (int i = 0; i < buttonsLength; i++)
+    {
+        [labels addObject:ToNSString(buttonsText[i])];
+        [styles addObject:@(buttonsStyle[i])];
+    }
+
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (requestId <= GameLoversLatestAlertId)
+        {
+            return;
+        }
+
+        GameLoversLatestAlertId = requestId;
+        UIAlertControllerStyle style = isSheet ? UIAlertControllerStyleActionSheet : UIAlertControllerStyleAlert;
+        UIAlertController *controller = [UIAlertController alertControllerWithTitle:alertTitle message:alertMessage preferredStyle:style];
+        for (int i = 0; i < buttonsLength; i++)
+        {
+            UIAlertAction *action = [UIAlertAction actionWithTitle:labels[i] style:(UIAlertActionStyle)styles[i].intValue handler:^(UIAlertAction *selected) {
+                GameLoversHandleAlertResult(requestId, i);
+            }];
+            [controller addAction:action];
+        }
+
+        GameLoversAlertPresentation *request = [GameLoversAlertPresentation new];
+        request.requestId = requestId;
+        request.controller = controller;
+        request.callback = buttonCallback;
+        GameLoversRequestedAlert = request;
+        GameLoversAdvanceAlertPresentation();
     });
 }
 
-void _GameLoversDismissAlert(void)
+void _GameLoversDismissAlert(int64_t requestId)
 {
     dispatch_async(dispatch_get_main_queue(), ^{
-        [GameLoversCurrentAlert dismissViewControllerAnimated:YES completion:nil];
-        GameLoversCurrentAlert = nil;
+        if (requestId < GameLoversLatestAlertId)
+        {
+            return;
+        }
+
+        GameLoversLatestAlertId = requestId;
+        GameLoversRequestedAlert = nil;
+        GameLoversAdvanceAlertPresentation();
     });
 }
 

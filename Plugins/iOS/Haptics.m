@@ -24,7 +24,6 @@ static UISelectionFeedbackGenerator    *gSelectionGen    = nil;
 static UINotificationFeedbackGenerator *gNotificationGen = nil;
 static UIImpactFeedbackGenerator       *gImpactGen       = nil;
 static NSTimer                         *gLoopTimer       = nil;
-static GLHapticPresetId                 gLoopPresetId    = GLHapticPresetIdNone;
 
 // Core Haptics state for envelope presets. The engine lives for the process; only the player is replaced per play.
 static CHHapticEngine                  *gHapticEngine API_AVAILABLE(ios(13.0)) = nil;
@@ -249,13 +248,13 @@ static void GLHapticsCancelLoopTimer(void)
         [gLoopTimer invalidate];
         gLoopTimer = nil;
     }
-    gLoopPresetId = GLHapticPresetIdNone;
 }
 
-static void GLHapticsLoopTick(NSTimer *timer)
+static void GLHapticsScheduleLoopTimer(GLHapticPresetId preset)
 {
-    (void)timer;
-    GLHapticsPlayPresetById(gLoopPresetId, 1.0f);
+    gLoopTimer = [NSTimer scheduledTimerWithTimeInterval:0.12
+                                                 repeats:YES
+                                                   block:^(NSTimer *timer) { GLHapticsPlayPresetById(preset, 1.0f); }];
 }
 
 void _GameLoversHapticsPreset(int presetId, float intensityScale)
@@ -271,11 +270,9 @@ void _GameLoversHapticsLoopStart(int presetId)
     // each tick re-fires the system feedback generator which emits a sub-100ms haptic.
     dispatch_async(dispatch_get_main_queue(), ^{
         GLHapticsCancelLoopTimer();
-        gLoopPresetId = (GLHapticPresetId)presetId;
-        GLHapticsPlayPresetById(gLoopPresetId, 1.0f);
-        gLoopTimer = [NSTimer scheduledTimerWithTimeInterval:0.12
-                                                     repeats:YES
-                                                       block:^(NSTimer *t) { GLHapticsLoopTick(t); }];
+        GLHapticPresetId preset = (GLHapticPresetId)presetId;
+        GLHapticsPlayPresetById(preset, 1.0f);
+        GLHapticsScheduleLoopTimer(preset);
     });
 }
 
@@ -283,34 +280,25 @@ void _GameLoversHapticsCustom(float intensity, float durationMs)
 {
     // The impact style approximates intensity. The managed auto-stop ends repeating impacts.
     dispatch_async(dispatch_get_main_queue(), ^{
-        UIImpactFeedbackStyle style;
+        GLHapticPresetId preset;
         if (intensity < 0.34f)
         {
-            style = UIImpactFeedbackStyleLight;
+            preset = GLHapticPresetIdImpactLight;
         }
         else if (intensity < 0.67f)
         {
-            style = UIImpactFeedbackStyleMedium;
+            preset = GLHapticPresetIdImpactMedium;
         }
         else
         {
-            style = UIImpactFeedbackStyleHeavy;
+            preset = GLHapticPresetIdImpactHeavy;
         }
-        GLHapticsPlayImpact(style, 1.0f);
+        GLHapticsPlayPresetById(preset, 1.0f);
 
         if (durationMs > 150.0f)
         {
             GLHapticsCancelLoopTimer();
-            switch (style)
-            {
-                case UIImpactFeedbackStyleLight:  gLoopPresetId = GLHapticPresetIdImpactLight;  break;
-                case UIImpactFeedbackStyleMedium: gLoopPresetId = GLHapticPresetIdImpactMedium; break;
-                case UIImpactFeedbackStyleHeavy:  gLoopPresetId = GLHapticPresetIdImpactHeavy;  break;
-                default:                          gLoopPresetId = GLHapticPresetIdImpactMedium; break;
-            }
-            gLoopTimer = [NSTimer scheduledTimerWithTimeInterval:0.12
-                                                         repeats:YES
-                                                           block:^(NSTimer *t) { GLHapticsLoopTick(t); }];
+            GLHapticsScheduleLoopTimer(preset);
         }
     });
 }
