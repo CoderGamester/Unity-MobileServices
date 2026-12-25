@@ -1,98 +1,31 @@
-# Keep .github/ in the package .gitignore so UPM excludes workflows from the tarball.
-name: release-preflight
+name: Package checks
 
 on:
   pull_request:
-    branches: [master, develop]
-    types: [opened, synchronize, reopened, edited, closed]
+    branches: [develop, master]
+    types: [opened, synchronize, reopened, edited]
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-preflight-${{ github.event.pull_request.number }}
+  group: package-checks-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
   preflight:
     if: >-
-      github.event.action != 'closed' &&
-      (github.base_ref == 'master' ||
-       (github.event.pull_request.head.repo.full_name == github.repository &&
-        startsWith(github.head_ref, 'release/preflight-')))
+      github.base_ref == 'master' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+       startsWith(github.head_ref, 'release/preflight-'))
     runs-on: ubuntu-latest
     steps:
-      # Preflight checks actual LFS assets, so fetch them with the checkout.
-      - name: Check out the package
-        uses: actions/checkout@v7
+      - uses: &checks CoderGamester/Frameworks/.github/actions/package-check@9aa9171c286c98ae8e7c4c2a05701fe588bce9c4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          fetch-depth: 0
-          lfs: true
-          persist-credentials: false
+          preflight: true
 
-      - name: Check out the release tooling
-        uses: actions/checkout@v7
-        with:
-          repository: CoderGamester/Frameworks
-          # Pin the shared checks so reruns use the same release rules.
-          ref: 242e80c9bfc69e3cb304bce07ec962054edfbcd7
-          path: .release-tooling
-          sparse-checkout: .agents/skills/unity-package-release/scripts
-          persist-credentials: false
-
-      - name: Assert the release tooling checkout
-        run: |
-          test -f .release-tooling/.agents/skills/unity-package-release/scripts/release.py
-
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-
-      - name: Check UTC dates before installing the workflow
-        if: github.base_ref == 'develop'
-        run: python3 -m unittest discover -s .release-tooling/.agents/skills/unity-package-release/scripts -p test_release_dates.py
-
-      - name: Preflight
-        env:
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          python3 .release-tooling/.agents/skills/unity-package-release/scripts/release.py \
-            preflight-pr --path . --base "$PR_BASE_SHA" \
-            --event "$GITHUB_EVENT_PATH"
-
-  notify-release:
-    if: github.base_ref == 'master' && github.event.action == 'closed' && github.event.pull_request.merged == true
+  package-guardrails:
+    name: Package guardrails
     runs-on: ubuntu-latest
     steps:
-      - name: Notify the host release workflow
-        env:
-          DISPATCH_TOKEN: ${{ secrets.FRAMEWORKS_DISPATCH_TOKEN }}
-          PACKAGE_REPOSITORY: ${{ github.event.repository.name }}
-        run: |
-          if [ -z "$DISPATCH_TOKEN" ]; then
-            echo "::warning::FRAMEWORKS_DISPATCH_TOKEN is not configured; skipping host release notification."
-            exit 0
-          fi
-
-          case "$PACKAGE_REPOSITORY" in
-            Unity-GameData) package=gamedata ;;
-            Unity-Spreadsheet-Importer) package=spreadsheetimporter ;;
-            Unity-MobileServices) package=mobileservices ;;
-            Unity-Services) package=services ;;
-            Statechart-HFSM) package=statechart ;;
-            Unity-UiService) package=uiservice ;;
-            *)
-              echo "::error::Unknown package repository: $PACKAGE_REPOSITORY"
-              exit 1
-              ;;
-          esac
-
-          payload=$(printf '{"event_type":"upm-release","client_payload":{"package":"%s","phase":"status"}}' "$package")
-          curl --fail-with-body --location --request POST \
-            --url https://api.github.com/repos/CoderGamester/Frameworks/dispatches \
-            --header "Accept: application/vnd.github+json" \
-            --header "Authorization: Bearer $DISPATCH_TOKEN" \
-            --header "X-GitHub-Api-Version: 2022-11-28" \
-            --data "$payload"
+      - uses: *checks
