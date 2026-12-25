@@ -20,7 +20,7 @@ jobs:
        startsWith(github.head_ref, 'release/preflight-'))
     runs-on: ubuntu-latest
     steps:
-      - uses: &checks CoderGamester/Frameworks/.github/actions/package-check@9aa9171c286c98ae8e7c4c2a05701fe588bce9c4
+      - uses: &checks CoderGamester/Frameworks/.github/actions/package-check@61b77e7532a77c543adc9becd71d9a507fb1e86e
         with:
           preflight: true
 
