@@ -32,10 +32,12 @@ Use Mobile Services to isolate platform-specific behavior behind Unity-friendly 
 ```json
 {
   "dependencies": {
-    "com.gamelovers.mobileservices": "https://github.com/CoderGamester/Unity-MobileServices.git#2.1.1"
+    "com.gamelovers.mobileservices": "https://github.com/CoderGamester/Unity-MobileServices.git#master"
   }
 }
 ```
+
+This example follows the release branch. To pin an exact version, replace `master` with a tag from [GitHub Releases](https://github.com/CoderGamester/Unity-MobileServices/releases).
 
 After installation, choose **Enable and Restart** if Unity prompts to enable the Input System. To configure it manually, set **Edit > Project Settings > Player > Other Settings > Active Input Handling** to **Input System Package (New)** or **Both**, then restart the Editor.
 
