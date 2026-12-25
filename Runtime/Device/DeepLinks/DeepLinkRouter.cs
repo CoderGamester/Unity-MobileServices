@@ -22,7 +22,6 @@ namespace GameLovers.MobileServices.Device
 			_deepLink = deepLink ?? throw new ArgumentNullException(nameof(deepLink));
 			if (configure == null) throw new ArgumentNullException(nameof(configure));
 
-			// Configure before subscribing so a thrown callback leaves no handler on the caller-owned service.
 			configure(this);
 			_deepLink.OnLinkActivated += OnLinkActivated;
 		}

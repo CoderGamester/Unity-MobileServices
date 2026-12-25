@@ -105,7 +105,6 @@ namespace GameLovers.MobileServices.Editor.Explorer.Overlays
 		private static bool _enabled = true;
 		private static bool _initialized;
 
-		// ---- Enabled (master switch) ----
 
 		/// <summary>
 		/// Fires when <see cref="Enabled"/> changes — the master switch that gates every plugin
@@ -138,7 +137,6 @@ namespace GameLovers.MobileServices.Editor.Explorer.Overlays
 			}
 		}
 
-		// ---- Platform ----
 
 		/// <summary>
 		/// Fires when the <see cref="Platform"/> changes — the platform skin used by the
@@ -168,7 +166,6 @@ namespace GameLovers.MobileServices.Editor.Explorer.Overlays
 			}
 		}
 
-		// ---- Overlay payload streams ----
 
 		/// <summary>Raised when an alert mock should be painted.</summary>
 		public static event Action<SimulatedAlertSpec> AlertRequested;
@@ -185,7 +182,6 @@ namespace GameLovers.MobileServices.Editor.Explorer.Overlays
 		/// <summary>Raised when every visible mock should be cleared.</summary>
 		public static event Action DismissAllRequested;
 
-		// ---- Push entry points ----
 
 		/// <summary>Broadcasts an alert mock to the overlay.</summary>
 		public static void PushAlert(SimulatedAlertSpec spec) => AlertRequested?.Invoke(spec);

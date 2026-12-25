@@ -43,7 +43,6 @@ namespace GameLovers.MobileServices.Editor.Explorer.DeviceSimulatorPanel
 		private const string PlayModeTooltip = "Requires Play mode — this spawns a runtime host or reads/drives live device state.";
 		private const string DisabledTooltip = "Disabled in edit mode — this reads/drives live device state.";
 
-		// ---- User-facing panel copy (edit here to tweak wording) ----
 		private const string HeaderNote = "Fires native-UI mocks into the simulated phone screen (edit + play). Live diagnostics below need Play mode.";
 		private const string PlayModeBannerText = "Some controls are disabled until you enter Play mode, they spawn runtime hosts or read/drive live device state. Mock previews, haptic presets, and the envelope graph work in edit mode.";
 		private const string HapticsNote = "Haptics fire only on a physical device. Select a preset to inspect its vibration envelope (the editor calibration cue).";
@@ -59,11 +58,9 @@ namespace GameLovers.MobileServices.Editor.Explorer.DeviceSimulatorPanel
 		private Toggle _enabledToggle;
 		private VisualElement _sectionsContainer;
 
-		// ---- Held service instances ----
 		private readonly PermissionsService _permissions = new PermissionsService();
 		private readonly AttService _att = new AttService();
 
-		// ---- Native UI authoring fields ----
 		private TextField _alertTitle;
 		private TextField _alertMessage;
 		private Button _actionSheetBtn;
@@ -72,7 +69,6 @@ namespace GameLovers.MobileServices.Editor.Explorer.DeviceSimulatorPanel
 		private TextField _shareText;
 		private TextField _shareUrl;
 
-		// ---- Haptics (envelope preview only — haptics never fire in the editor) ----
 		private HapticPreset _previewPreset = HapticPreset.Selection;
 		private VisualElement _envelopeCanvas;
 		private Label _envelopeMaxLabel;
@@ -80,7 +76,6 @@ namespace GameLovers.MobileServices.Editor.Explorer.DeviceSimulatorPanel
 		private Label _notificationStatus;
 		private Button _deliverNextNotificationButton;
 
-		// ---- Gestures diagnostics ----
 		private GestureController _gestureController;
 		// Auto-spawned in play mode when the scene has no GestureController, so the user needs zero
 		// setup. Destroyed on play exit / panel close.
@@ -95,13 +90,11 @@ namespace GameLovers.MobileServices.Editor.Explorer.DeviceSimulatorPanel
 		private Label _gestureSwipe;
 		private Label _gestureTap;
 
-		// ---- Permissions state controls ----
 		private readonly Dictionary<AppPermission, EnumField> _permStateFields = new Dictionary<AppPermission, EnumField>();
 		private VisualElement _permPendingRow;
 		private Label _permPendingLabel;
 		private AppPermission? _permPending;
 
-		// ---- ATT state control ----
 		private EnumField _attStateField;
 		private VisualElement _attPendingRow;
 
@@ -270,7 +263,6 @@ namespace GameLovers.MobileServices.Editor.Explorer.DeviceSimulatorPanel
 			}
 		}
 
-		// ---- Native UI ----
 
 		private VisualElement BuildNativeUiSection()
 		{
@@ -352,7 +344,6 @@ namespace GameLovers.MobileServices.Editor.Explorer.DeviceSimulatorPanel
 				: null;
 		}
 
-		// ---- Haptics (envelope preview only) ----
 
 		private VisualElement BuildHapticsSection()
 		{
@@ -556,7 +547,6 @@ namespace GameLovers.MobileServices.Editor.Explorer.DeviceSimulatorPanel
 			painter.Stroke();
 		}
 
-		// ---- Notifications ----
 
 		private VisualElement BuildNotificationsSection()
 		{
@@ -596,7 +586,6 @@ namespace GameLovers.MobileServices.Editor.Explorer.DeviceSimulatorPanel
 
 		private void OnNotificationTargetChanged() => RefreshNotificationDiagnostics();
 
-		// ---- Gestures ----
 
 		private VisualElement BuildGesturesSection()
 		{
@@ -688,7 +677,6 @@ namespace GameLovers.MobileServices.Editor.Explorer.DeviceSimulatorPanel
 			}
 		}
 
-		// ---- Permissions ----
 
 		private VisualElement BuildPermissionsSection()
 		{
@@ -752,7 +740,6 @@ namespace GameLovers.MobileServices.Editor.Explorer.DeviceSimulatorPanel
 			return foldout;
 		}
 
-		// ---- ATT ----
 
 		private VisualElement BuildAttSection()
 		{
@@ -798,7 +785,6 @@ namespace GameLovers.MobileServices.Editor.Explorer.DeviceSimulatorPanel
 		// into a throwaway instance it owns — never your game's. Use the DeepLinkRouter sample, or
 		// EditorPlatformSimulator.SimulateDeepLink(uri, yourService) from a bootstrap, to drive it live.
 
-		// ---- Shared refresh ----
 
 		private void RefreshDiagnostics()
 		{

@@ -11,19 +11,17 @@ namespace GameLovers.MobileServices.Notifications
     /// The operating modes for the notifications manager
     /// </summary>
     /// <remarks>
-    /// Under <see cref="Queue"/> nothing reaches the OS until the application is backgrounded, and badge
-    /// numbers are auto-incremented only when NO pending notification ever sets one explicitly.
+    /// <see cref="Queue"/> delays timed notifications until the application enters the background.
+    /// Untimed iOS triggers are still scheduled immediately.
     /// <see cref="RescheduleAfterClearing"/> is only meaningful alongside <see cref="ClearOnForegrounding"/>,
     /// and only re-queues notifications marked <c>PendingNotification.Reschedule</c>.
-    /// <see cref="QueueClearAndReschedule"/> is the combination that guarantees a notification is never
-    /// displayed while the application is in the foreground.
     /// </remarks>
     [Flags]
     public enum OperatingMode
     {
         NoQueue = 0x00, // No queueing; every notification is scheduled with the OS immediately.
 
-        Queue = 0x01, // Hold scheduled notifications until the application is backgrounded.
+        Queue = 0x01, // Hold timed notifications until the application enters the background.
 
         ClearOnForegrounding = 0x02, // On foregrounding, clear all pending notifications.
 
@@ -41,7 +39,6 @@ namespace GameLovers.MobileServices.Notifications
     {
         private const string NotificationsKey = "notifications";
 
-        // Minimum amount of time that a notification should be into the future before it's queued when we background.
         private static readonly TimeSpan _minimumNotificationTime = new TimeSpan(0, 0, 2);
 
         /// <summary>
@@ -50,8 +47,7 @@ namespace GameLovers.MobileServices.Notifications
         public OperatingMode Mode = OperatingMode.NoQueue;
 
         /// <summary>
-        /// Check to make the notifications manager automatically set badge numbers so that they increment.
-        /// Schedule notifications with no numbers manually set to make use of this feature.
+        /// Assigns sequential badge numbers by delivery time in queue mode when every pending badge number is unset.
         /// </summary>
         public bool AutoBadging = true;
 
@@ -93,7 +89,6 @@ namespace GameLovers.MobileServices.Notifications
         /// </summary>
         public PendingNotification LaunchNotification { get; private set; }
 
-        // Clean up platform object if necessary
         private void OnDestroy()
         {
             if (_platform == null)
@@ -110,7 +105,6 @@ namespace GameLovers.MobileServices.Notifications
             _inForeground = false;
         }
 
-        // Check pending list for expired notifications, when in queue mode.
         private void Update()
         {
             if ((Mode & OperatingMode.Queue) != OperatingMode.Queue)
@@ -118,7 +112,6 @@ namespace GameLovers.MobileServices.Notifications
                 return;
             }
 
-            // Check each pending notification for expiry, then remove it
             for (int i = PendingNotifications.Count - 1; i >= 0; --i)
             {
                 PendingNotification queuedNotification = PendingNotifications[i];
@@ -131,7 +124,6 @@ namespace GameLovers.MobileServices.Notifications
             }
         }
 
-        // Respond to application foreground/background events.
         private void OnApplicationFocus(bool hasFocus)
         {
             if (_platform == null || !Initialized)
@@ -150,21 +142,16 @@ namespace GameLovers.MobileServices.Notifications
 
             _platform.OnBackground();
 
-            // Backgrounding. Queue future dated notifications
             if ((Mode & OperatingMode.Queue) == OperatingMode.Queue)
             {
-                // Filter out past events
                 for (var i = PendingNotifications.Count - 1; i >= 0; i--)
                 {
                     PendingNotification pendingNotification = PendingNotifications[i];
-                    // Ignore already scheduled ones
                     if (pendingNotification.Notification.Scheduled)
                     {
                         continue;
                     }
 
-                    // If a non-scheduled notification is in the past (or not within our threshold)
-                    // just remove it immediately
                     if (pendingNotification.Notification.DeliveryTime != null &&
                         pendingNotification.Notification.DeliveryTime - DateTime.Now < _minimumNotificationTime)
                     {
@@ -172,7 +159,6 @@ namespace GameLovers.MobileServices.Notifications
                     }
                 }
 
-                // Sort notifications by delivery time, if no notifications have a badge number set
                 bool noBadgeNumbersSet =
                     PendingNotifications.All(notification => notification.Notification.BadgeNumber == null);
 
@@ -193,7 +179,6 @@ namespace GameLovers.MobileServices.Notifications
                         return a.Notification.DeliveryTime.Value.CompareTo(b.Notification.DeliveryTime.Value);
                     });
 
-                    // Set badge numbers incrementally
                     var nextBadgeNumber = 1;
                     foreach (var pendingNotification in PendingNotifications)
                     {
@@ -208,17 +193,15 @@ namespace GameLovers.MobileServices.Notifications
                 for (int i = PendingNotifications.Count - 1; i >= 0; i--)
                 {
                     var pendingNotification = PendingNotifications[i];
-                    // Ignore already scheduled ones
                     if (pendingNotification.Notification.Scheduled)
                     {
                         continue;
                     }
 
-                    // Schedule it now
                     _platform.ScheduleNotification(pendingNotification.Notification);
                 }
 
-                // Clear badge numbers again (for saving)
+                // Persist automatic badge numbers as unset so the next schedule can recalculate them.
                 if (noBadgeNumbersSet && AutoBadging)
                 {
                     foreach (var pendingNotification in PendingNotifications)
@@ -231,12 +214,9 @@ namespace GameLovers.MobileServices.Notifications
                 }
             }
 
-            // Calculate notifications to save
             var notificationsToSave = new List<SerializableNotification>(PendingNotifications.Count);
             foreach (var pendingNotification in PendingNotifications)
             {
-                // If we're in clear mode, add nothing unless we're in rescheduling mode
-                // Otherwise add everything
                 if ((Mode & OperatingMode.ClearOnForegrounding) == OperatingMode.ClearOnForegrounding)
                 {
                     if ((Mode & OperatingMode.RescheduleAfterClearing) != OperatingMode.RescheduleAfterClearing)
@@ -244,8 +224,6 @@ namespace GameLovers.MobileServices.Notifications
                         continue;
                     }
 
-                    // In reschedule mode, add ones that have been scheduled, are marked for
-                    // rescheduling, and that have a time
                     if (pendingNotification.Reschedule &&
                         pendingNotification.Notification.Scheduled &&
                         pendingNotification.Notification.DeliveryTime.HasValue)
@@ -255,7 +233,6 @@ namespace GameLovers.MobileServices.Notifications
                 }
                 else
                 {
-                    // In non-clear mode, just add all scheduled notifications
                     if (pendingNotification.Notification.Scheduled)
                     {
                         notificationsToSave.Add(pendingNotification.AsSerializableNotification());
@@ -263,7 +240,6 @@ namespace GameLovers.MobileServices.Notifications
                 }
             }
 
-            // Save to disk
             PlayerPrefs.SetString(NotificationsKey, JsonUtility.ToJson(new PersistedNotifications
             {
                 Entries = notificationsToSave
@@ -287,7 +263,6 @@ namespace GameLovers.MobileServices.Notifications
 #if UNITY_ANDROID
             var platform = new AndroidNotificationsPlatform();
 
-            // Register the notification channels
             var defaultChannelAssigned = false;
             foreach (var notificationChannel in channels)
             {
@@ -337,19 +312,17 @@ namespace GameLovers.MobileServices.Notifications
                 return null;
             }
 
-            // If we queue, don't schedule immediately.
-            // Also immediately schedule non-time based deliveries (for iOS)
+            // Untimed iOS triggers bypass the queue.
             if ((Mode & OperatingMode.Queue) != OperatingMode.Queue || notification.DeliveryTime == null)
             {
                 _platform?.ScheduleNotification(notification);
             }
             else if (!notification.Id.HasValue)
             {
-                // Generate an ID for items that don't have one (just so they can be identified later)
+                // A queued notification needs an ID for cancellation before the platform schedules it.
                 notification.Id = Math.Abs(DateTime.Now.ToString("yyMMddHHmmssffffff").GetHashCode());
             }
 
-            // Register pending notification
             var result = new PendingNotification(notification);
             PendingNotifications.Add(result);
 
@@ -370,7 +343,6 @@ namespace GameLovers.MobileServices.Notifications
 
             _platform?.CancelNotification(notificationId);
 
-            // Remove the cancelled notification from scheduled list
             var index = PendingNotifications.FindIndex(scheduledNotification =>
                 scheduledNotification.Notification.Id == notificationId);
 
@@ -512,16 +484,14 @@ namespace GameLovers.MobileServices.Notifications
             OnNotificationOpened?.Invoke(new PendingNotification(opened));
         }
 
-        // Event fired by _platform when a notification is received.
         private void OnNotificationReceived(IGameNotification deliveredNotification)
         {
-            // Ignore for background messages (this happens on Android sometimes)
+            // Android can invoke delivery callbacks in the background. This event is foreground-only.
             if (!_inForeground)
             {
                 return;
             }
 
-            // Find in pending list
             int deliveredIndex = PendingNotifications.FindIndex(
                 scheduledNotification => scheduledNotification.Notification.Id == deliveredNotification.Id);
 
@@ -544,23 +514,18 @@ namespace GameLovers.MobileServices.Notifications
             PendingNotifications.Clear();
             _platform.OnForeground();
 
-            // Deserialize saved items
             var snapshot = JsonUtility.FromJson<PersistedNotifications>(PlayerPrefs.GetString(NotificationsKey));
             var notifications = snapshot?.Entries;
 
-            // Foregrounding
             if ((Mode & OperatingMode.ClearOnForegrounding) == OperatingMode.ClearOnForegrounding)
             {
-                // Clear on foregrounding
                 _platform.CancelAllScheduledNotifications();
 
-                // Only reschedule in reschedule mode, and if we loaded any items
                 if (notifications == null || (Mode & OperatingMode.RescheduleAfterClearing) != OperatingMode.RescheduleAfterClearing)
                 {
                     return;
                 }
 
-                // Reschedule notifications from deserialization
                 foreach (var savedNotification in notifications)
                 {
                     var deliveryTime = savedNotification.GetDeliveryTime();
@@ -574,8 +539,7 @@ namespace GameLovers.MobileServices.Notifications
             }
             else
             {
-                // Just create PendingNotification wrappers for all deserialized items.
-                // We're not rescheduling them because they were not cleared
+                // The OS still owns these schedule entries. Restore only our pending list.
                 if (notifications == null)
                 {
                     return;
