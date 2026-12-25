@@ -38,18 +38,18 @@ namespace GameLovers.MobileServices.NativeUi
 		internal const string AndroidShareProviderAuthoritySuffix = ".gamelovers.fileprovider";
 
 		private const string ScreenshotFileName = "gamelovers-share-screenshot.png";
+#if UNITY_IOS
+		private const int DismissedButtonIndex = -1;
+#endif
 
-		private static readonly object _alertCompletionLock = new object();
-		private static AwaitableCompletionSource<int> _currentAlertCompletion;
+		private static readonly object _alertLock = new object();
+		private static long _lastAlertId;
+		private static AlertRequest _currentAlert;
 
 #if UNITY_IOS
-		/// <summary>Native iOS callback signature; the button is identified by its text.</summary>
-		internal delegate void AlertButtonDelegate(string buttonText);
-
-		private static AlertButton[] _currentButtons;
+		private static readonly AlertButtonDelegate _alertButtonCallback = AlertButtonCallback;
 #elif UNITY_ANDROID
-		private static readonly List<AndroidJavaProxy> _currentAndroidCallbacks = new List<AndroidJavaProxy>();
-		private static AndroidJavaObject _currentAndroidAlert;
+		private static AndroidAlertPresentation _androidAlert;
 #endif
 
 #if UNITY_EDITOR
@@ -151,14 +151,26 @@ namespace GameLovers.MobileServices.NativeUi
 		/// </summary>
 		public static void DismissAlertPopUp()
 		{
-			CancelCurrentAlert();
 #if UNITY_EDITOR
-			EditorDismissAlertOverride?.Invoke();
-#elif UNITY_IOS
-			_currentButtons = null;
-			DismissAlert();
-#elif UNITY_ANDROID
-			DismissAlertAndroid();
+			var dismissed = CancelCurrentAlert();
+			if (dismissed == null || IsLatestAlert(dismissed.Id))
+			{
+				EditorDismissAlertOverride?.Invoke();
+			}
+#elif UNITY_IOS || UNITY_ANDROID
+			var dismissed = CancelCurrentAlert();
+			if (dismissed == null)
+			{
+				return;
+			}
+
+#if UNITY_IOS
+			DismissAlert(dismissed.Id);
+#else
+			DismissAlertAndroid(dismissed.Id);
+#endif
+#else
+			CancelCurrentAlert();
 #endif
 		}
 
@@ -288,18 +300,20 @@ namespace GameLovers.MobileServices.NativeUi
 			}
 		}
 
-		private static AlertButton[] BuildSelectionButtons(AlertButton[] buttons, Action<int> onSelected)
+#if UNITY_EDITOR
+		private static AlertButton[] BuildSelectionButtons(AlertRequest request)
 		{
-			var selectionButtons = new AlertButton[buttons.Length];
-			for (var i = 0; i < buttons.Length; i++)
+			var selectionButtons = new AlertButton[request.Buttons.Length];
+			for (var i = 0; i < selectionButtons.Length; i++)
 			{
-				int buttonIndex = i;
-				selectionButtons[i] = buttons[i];
-				selectionButtons[i].Callback = () => onSelected(buttonIndex);
+				var buttonIndex = i;
+				selectionButtons[i] = request.Buttons[i];
+				selectionButtons[i].Callback = () => CompleteAlert(request.Id, buttonIndex);
 			}
 
 			return selectionButtons;
 		}
+#endif
 
 		private static Awaitable<int> BeginAlert(
 			bool isAlertSheet,
@@ -308,32 +322,37 @@ namespace GameLovers.MobileServices.NativeUi
 			string message,
 			AlertButton[] buttons)
 		{
-			var completionSource = new AwaitableCompletionSource<int>();
-			ReplaceCurrentAlert(completionSource);
-			AlertButton[] selectionButtons = BuildSelectionButtons(
-				buttons,
-				index => CompleteAlert(completionSource, index));
+			var request = ReplaceCurrentAlert(buttons);
 
 			try
 			{
-				ShowAlertPopUpCore(isAlertSheet, isDismissible, title, message, selectionButtons);
+				if (IsCurrentAlert(request.Id))
+				{
+					ShowAlertPopUpCore(isAlertSheet, isDismissible, title, message, request);
+				}
 			}
 			catch
 			{
-				ClearCurrentAlert(completionSource);
+				TakeCurrentAlert(request.Id);
 				throw;
 			}
 
-			return CompleteAlertAsync(completionSource, buttons);
+			return CompleteAlertAsync(request);
 		}
 
-		private static async Awaitable<int> CompleteAlertAsync(
-			AwaitableCompletionSource<int> completionSource,
-			AlertButton[] buttons)
+		private static async Awaitable<int> CompleteAlertAsync(AlertRequest request)
 		{
-			int selectedIndex = await completionSource.Awaitable;
-			await Awaitable.MainThreadAsync();
-			buttons[selectedIndex].Callback?.Invoke();
+			int selectedIndex;
+			try
+			{
+				selectedIndex = await request.Completion.Awaitable;
+			}
+			finally
+			{
+				await Awaitable.MainThreadAsync();
+			}
+
+			request.Buttons[selectedIndex].Callback?.Invoke();
 			return selectedIndex;
 		}
 
@@ -342,20 +361,19 @@ namespace GameLovers.MobileServices.NativeUi
 			bool isDismissible,
 			string title,
 			string message,
-			AlertButton[] buttons)
+			AlertRequest request)
 		{
 #if UNITY_EDITOR
 			if (EditorShowAlertOverride != null)
 			{
-				EditorShowAlertOverride.Invoke(isAlertSheet, isDismissible, title, message, buttons);
+				EditorShowAlertOverride.Invoke(isAlertSheet, isDismissible, title, message, BuildSelectionButtons(request));
 			}
 			else
 			{
 				Debug.Log($"Show Alert Pop Up is not available in the editor and was triggered with: {title} - {message}");
 			}
 #elif UNITY_IOS
-			_currentButtons = buttons;
-
+			var buttons = request.Buttons;
 			var buttonsText = new string[buttons.Length];
 			var buttonsStyle = new int[buttons.Length];
 
@@ -365,16 +383,9 @@ namespace GameLovers.MobileServices.NativeUi
 				buttonsStyle[i] = (int)buttons[i].Style;
 			}
 
-			AlertMessage(
-				isAlertSheet,
-				title,
-				message,
-				buttonsText,
-				buttonsStyle,
-				buttons.Length,
-				AlertButtonCallback);
+			AlertMessage(request.Id, isAlertSheet, title, message, buttonsText, buttonsStyle, buttons.Length, _alertButtonCallback);
 #elif UNITY_ANDROID
-			ShowAlertAndroid(isDismissible, title, message, buttons);
+			ShowAlertAndroid(isDismissible, title, message, request);
 #else
 			throw new SystemException("Show an alert Pop Up is only available for iOS and Android platforms");
 #endif
@@ -391,54 +402,82 @@ namespace GameLovers.MobileServices.NativeUi
 			}
 		}
 
-		private static void ReplaceCurrentAlert(AwaitableCompletionSource<int> completionSource)
+		private static AlertRequest ReplaceCurrentAlert(AlertButton[] buttons)
 		{
-			AwaitableCompletionSource<int> previous;
-			lock (_alertCompletionLock)
+			AlertRequest request;
+			AlertRequest previous;
+			lock (_alertLock)
 			{
-				previous = _currentAlertCompletion;
-				_currentAlertCompletion = completionSource;
+				request = new AlertRequest(checked(++_lastAlertId), buttons);
+				previous = _currentAlert;
+				_currentAlert = request;
 			}
 
-			previous?.TrySetCanceled();
+			previous?.Completion.TrySetCanceled();
+			return request;
 		}
 
-		private static void CompleteAlert(AwaitableCompletionSource<int> completionSource, int selectedIndex)
+		private static bool IsCurrentAlert(long requestId)
 		{
-			lock (_alertCompletionLock)
+			lock (_alertLock)
 			{
-				if (_currentAlertCompletion != completionSource)
+				return _currentAlert?.Id == requestId;
+			}
+		}
+
+#if UNITY_EDITOR
+		private static bool IsLatestAlert(long requestId)
+		{
+			lock (_alertLock)
+			{
+				return _lastAlertId == requestId;
+			}
+		}
+#endif
+
+		private static void CompleteAlert(long requestId, int buttonIndex, Action dismiss = null)
+		{
+			var selected = TakeCurrentAlert(requestId, buttonIndex);
+			if (selected == null)
+			{
+				return;
+			}
+
+			try
+			{
+				dismiss?.Invoke();
+			}
+			finally
+			{
+				selected.Completion.TrySetResult(buttonIndex);
+			}
+		}
+
+		private static AlertRequest TakeCurrentAlert(long? requestId = null, int? selectedIndex = null)
+		{
+			lock (_alertLock)
+			{
+				var request = _currentAlert;
+				if (request == null || (requestId.HasValue && request.Id != requestId.Value))
 				{
-					return;
+					return null;
 				}
 
-				_currentAlertCompletion = null;
-			}
-
-			completionSource.TrySetResult(selectedIndex);
-		}
-
-		private static void ClearCurrentAlert(AwaitableCompletionSource<int> completionSource)
-		{
-			lock (_alertCompletionLock)
-			{
-				if (_currentAlertCompletion == completionSource)
+				if (selectedIndex.HasValue && (uint)selectedIndex.Value >= (uint)request.Buttons.Length)
 				{
-					_currentAlertCompletion = null;
+					return null;
 				}
+
+				_currentAlert = null;
+				return request;
 			}
 		}
 
-		private static void CancelCurrentAlert()
+		private static AlertRequest CancelCurrentAlert()
 		{
-			AwaitableCompletionSource<int> completionSource;
-			lock (_alertCompletionLock)
-			{
-				completionSource = _currentAlertCompletion;
-				_currentAlertCompletion = null;
-			}
-
-			completionSource?.TrySetCanceled();
+			var request = TakeCurrentAlert();
+			request?.Completion.TrySetCanceled();
+			return request;
 		}
 
 		private static void ValidateAlert(bool isAlertSheet, bool isDismissible, AlertButton[] buttons)
@@ -474,78 +513,121 @@ namespace GameLovers.MobileServices.NativeUi
 		}
 
 #if UNITY_ANDROID
-		private static void DismissAlertAndroid()
+		private static void DismissAlertAndroid(long requestId)
 		{
-			using var unityPlayer = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
-			var activity = unityPlayer.GetStatic<AndroidJavaObject>("currentActivity");
-			activity.Call("runOnUiThread", new AndroidJavaRunnable(() =>
+			RunOnAndroidUiThread(activity =>
 			{
-				using (activity)
-				DismissCurrentAndroidAlert();
-			}));
+				var presentation = _androidAlert;
+				if (presentation != null && presentation.RequestId <= requestId)
+				{
+					DismissAndroidAlert(presentation);
+				}
+			});
 		}
 
 		private static void ShowAlertAndroid(
 			bool isDismissible,
 			string title,
 			string message,
-			AlertButton[] buttons)
+			AlertRequest request)
+		{
+			RunOnAndroidUiThread(activity =>
+			{
+				if (!IsCurrentAlert(request.Id))
+				{
+					return;
+				}
+
+				AndroidAlertPresentation presentation = null;
+				try
+				{
+					if (_androidAlert != null)
+					{
+						DismissAndroidAlert(_androidAlert);
+					}
+
+					using var builder = new AndroidJavaObject("android.app.AlertDialog$Builder", activity);
+					var dialog = builder.Call<AndroidJavaObject>("create");
+					presentation = new AndroidAlertPresentation(request.Id, dialog);
+					_androidAlert = presentation;
+					dialog.Call("setTitle", title);
+					dialog.Call("setMessage", message);
+					dialog.Call("setCancelable", isDismissible);
+					dialog.Call("setCanceledOnTouchOutside", isDismissible);
+
+					for (var i = 0; i < request.Buttons.Length; i++)
+					{
+						var button = request.Buttons[i];
+						var callback = new AndroidButtonCallback(request.Id, i);
+						presentation.Callbacks.Add(callback);
+						dialog.Call("setButton", ConvertToAndroidStyle(button.Style), button.Text, callback);
+					}
+
+					var dismissCallback = new AndroidDismissCallback(presentation);
+					presentation.Callbacks.Add(dismissCallback);
+					dialog.Call("setOnDismissListener", dismissCallback);
+					if (IsCurrentAlert(request.Id))
+					{
+						dialog.Call("show");
+					}
+					else
+					{
+						ReleaseAndroidAlert(presentation);
+					}
+				}
+				catch (Exception exception)
+				{
+					if (presentation != null)
+					{
+						ReleaseAndroidAlert(presentation);
+					}
+
+					TakeCurrentAlert(request.Id)?.Completion.TrySetException(exception);
+				}
+			});
+		}
+
+		private static void RunOnAndroidUiThread(Action<AndroidJavaObject> action)
 		{
 			using var unityPlayer = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
 			var activity = unityPlayer.GetStatic<AndroidJavaObject>("currentActivity");
-			activity.Call("runOnUiThread", new AndroidJavaRunnable(() =>
+			try
 			{
-				using (activity)
-				using (var alertDialogBuilder = new AndroidJavaObject("android.app.AlertDialog$Builder", activity))
+				activity.Call("runOnUiThread", new AndroidJavaRunnable(() =>
 				{
-					DismissCurrentAndroidAlert();
-
-					var alertDialog = alertDialogBuilder.Call<AndroidJavaObject>("create");
-					_currentAndroidAlert = alertDialog;
-					alertDialog.Call("setTitle", title);
-					alertDialog.Call("setMessage", message);
-					alertDialog.Call("setCancelable", isDismissible);
-					alertDialog.Call("setCanceledOnTouchOutside", isDismissible);
-
-					for (var i = 0; i < buttons.Length; i++)
+					using (activity)
 					{
-						var callback = new AndroidButtonCallback(buttons[i].Callback);
-						_currentAndroidCallbacks.Add(callback);
-						alertDialog.Call(
-							"setButton",
-							ConvertToAndroidStyle(buttons[i].Style),
-							buttons[i].Text,
-							callback);
+						action(activity);
 					}
-
-					var dismissCallback = new AndroidDismissCallback();
-					_currentAndroidCallbacks.Add(dismissCallback);
-					alertDialog.Call("setOnDismissListener", dismissCallback);
-					alertDialog.Call("show");
-				}
-			}));
+				}));
+			}
+			catch
+			{
+				activity.Dispose();
+				throw;
+			}
 		}
 
-		private static void DismissCurrentAndroidAlert()
+		private static void DismissAndroidAlert(AndroidAlertPresentation presentation)
 		{
-			var alert = _currentAndroidAlert;
-			_currentAndroidAlert = null;
-			_currentAndroidCallbacks.Clear();
-			if (alert == null)
+			try
 			{
-				return;
+				presentation.Dialog.Call("dismiss");
+			}
+			finally
+			{
+				ReleaseAndroidAlert(presentation);
+			}
+		}
+
+		private static void ReleaseAndroidAlert(AndroidAlertPresentation presentation)
+		{
+			if (_androidAlert == presentation)
+			{
+				_androidAlert = null;
 			}
 
-			alert.Call("dismiss");
-			alert.Dispose();
-		}
-
-		private static void ReleaseCurrentAndroidAlert()
-		{
-			var alert = _currentAndroidAlert;
-			_currentAndroidAlert = null;
-			_currentAndroidCallbacks.Clear();
-			alert?.Dispose();
+			presentation.Dispose();
 		}
 
 		private static void RequestReviewAndroid()
@@ -686,12 +768,16 @@ namespace GameLovers.MobileServices.NativeUi
 #endif
 
 #if UNITY_IOS
+		private delegate void AlertButtonDelegate(long requestId, int buttonIndex);
+
 		[System.Runtime.InteropServices.DllImport("__Internal", EntryPoint = "_GameLoversAlertMessage")]
-		private static extern void AlertMessage(bool isSheet, string title, string message, string[] buttonsText,
-			int[] buttonsStyle, int buttonsLength, AlertButtonDelegate alertButtonCallback);
+		private static extern void AlertMessage(long requestId,
+			[System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.I1)] bool isSheet,
+			string title, string message, string[] buttonsText, int[] buttonsStyle, int buttonsLength,
+			AlertButtonDelegate alertButtonCallback);
 
 		[System.Runtime.InteropServices.DllImport("__Internal", EntryPoint = "_GameLoversDismissAlert")]
-		private static extern void DismissAlert();
+		private static extern void DismissAlert(long requestId);
 
 		[System.Runtime.InteropServices.DllImport("__Internal", EntryPoint = "_GameLoversToastMessage")]
 		private static extern void ToastMessage(string message, bool isLongDuration);
@@ -706,53 +792,70 @@ namespace GameLovers.MobileServices.NativeUi
 		private static extern void OpenInAppBrowserNative(string url);
 
 		[AOT.MonoPInvokeCallback(typeof(AlertButtonDelegate))]
-		private static void AlertButtonCallback(string buttonText)
+		private static void AlertButtonCallback(long requestId, int buttonIndex)
 		{
-			var buttons = _currentButtons;
-			_currentButtons = null;
-			if (buttons == null)
+			if (buttonIndex == DismissedButtonIndex)
 			{
+				TakeCurrentAlert(requestId)?.Completion.TrySetCanceled();
 				return;
 			}
 
-			foreach (var button in buttons)
-			{
-				if (button.Text == buttonText)
-				{
-					button.Callback?.Invoke();
-					break;
-				}
-			}
+			CompleteAlert(requestId, buttonIndex);
 		}
 #elif UNITY_ANDROID
-		private class AndroidButtonCallback : AndroidJavaProxy
+		private sealed class AndroidAlertPresentation : IDisposable
 		{
-			private readonly Action _callback;
+			public long RequestId { get; }
+			public AndroidJavaObject Dialog { get; private set; }
+			public List<AndroidJavaProxy> Callbacks { get; } = new List<AndroidJavaProxy>();
 
-			public AndroidButtonCallback(Action callback) : base("android.content.DialogInterface$OnClickListener")
+			public AndroidAlertPresentation(long requestId, AndroidJavaObject dialog)
 			{
-				_callback = callback;
+				RequestId = requestId;
+				Dialog = dialog;
+			}
+
+			public void Dispose()
+			{
+				var dialog = Dialog;
+				Dialog = null;
+				Callbacks.Clear();
+				dialog?.Dispose();
+			}
+		}
+
+		private sealed class AndroidButtonCallback : AndroidJavaProxy
+		{
+			private readonly long _requestId;
+			private readonly int _buttonIndex;
+
+			public AndroidButtonCallback(long requestId, int buttonIndex) : base("android.content.DialogInterface$OnClickListener")
+			{
+				_requestId = requestId;
+				_buttonIndex = buttonIndex;
 			}
 
 			// ReSharper disable once InconsistentNaming
 			public void onClick(AndroidJavaObject dialog, int which)
 			{
-				dialog.Call("dismiss");
-
-				_callback?.Invoke();
+				CompleteAlert(_requestId, _buttonIndex, () => dialog.Call("dismiss"));
 			}
 		}
 
-		private class AndroidDismissCallback : AndroidJavaProxy
+		private sealed class AndroidDismissCallback : AndroidJavaProxy
 		{
-			public AndroidDismissCallback() : base("android.content.DialogInterface$OnDismissListener")
+			private readonly AndroidAlertPresentation _presentation;
+
+			public AndroidDismissCallback(AndroidAlertPresentation presentation) : base("android.content.DialogInterface$OnDismissListener")
 			{
+				_presentation = presentation;
 			}
 
 			// ReSharper disable once InconsistentNaming
 			public void onDismiss(AndroidJavaObject dialog)
 			{
-				ReleaseCurrentAndroidAlert();
+				ReleaseAndroidAlert(_presentation);
+				TakeCurrentAlert(_presentation.RequestId)?.Completion.TrySetCanceled();
 			}
 		}
 
@@ -771,5 +874,18 @@ namespace GameLovers.MobileServices.NativeUi
 			}
 		}
 #endif
+
+		private sealed class AlertRequest
+		{
+			public long Id { get; }
+			public AlertButton[] Buttons { get; }
+			public AwaitableCompletionSource<int> Completion { get; } = new AwaitableCompletionSource<int>();
+
+			public AlertRequest(long id, AlertButton[] buttons)
+			{
+				Id = id;
+				Buttons = (AlertButton[])buttons.Clone();
+			}
+		}
 	}
 }

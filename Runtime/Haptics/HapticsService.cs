@@ -15,8 +15,7 @@ namespace GameLovers.MobileServices.Haptics
 		private HapticsHost _host;
 
 		private bool _enabled = true;
-		private bool _isPlaying;
-		private bool _continuous;
+		private PlaybackMode _playbackMode;
 		private bool _disposed;
 		private HapticPreset _currentPreset;
 		private float _currentDurationSeconds;
@@ -26,7 +25,7 @@ namespace GameLovers.MobileServices.Haptics
 		/// when no haptic is currently playing or when the last call was <see cref="PlayCustom"/>.
 		/// </summary>
 		/// <remarks>Editor introspection accessor — not part of the public surface.</remarks>
-		internal HapticPreset CurrentPreset => _isPlaying ? _currentPreset : HapticPreset.None;
+		internal HapticPreset CurrentPreset => _currentPreset;
 
 		/// <summary>
 		/// Real-time-seconds duration scheduled for the active haptic. <c>0</c> when nothing is playing,
@@ -35,7 +34,7 @@ namespace GameLovers.MobileServices.Haptics
 		/// <see cref="PlayPresetDuration"/> / <see cref="PlayCustom"/>.
 		/// </summary>
 		/// <remarks>Editor introspection accessor — not part of the public surface.</remarks>
-		internal float CurrentDurationSeconds => _isPlaying ? _currentDurationSeconds : 0f;
+		internal float CurrentDurationSeconds => _currentDurationSeconds;
 
 		/// <summary>The backend selected for the current platform.</summary>
 		/// <remarks>Editor introspection accessor — not part of the public surface.</remarks>
@@ -68,7 +67,7 @@ namespace GameLovers.MobileServices.Haptics
 		public bool IsSupported => !_disposed && _backend.IsSupported;
 
 		/// <inheritdoc />
-		public bool IsPlaying => !_disposed && _isPlaying;
+		public bool IsPlaying => !_disposed && _playbackMode != PlaybackMode.Idle;
 
 		public HapticsService() : this(CreateDefaultBackend()) { }
 
@@ -113,7 +112,7 @@ namespace GameLovers.MobileServices.Haptics
 			}
 
 			_backend.PlayPresetLoop(preset);
-			_isPlaying = true;
+			_playbackMode = PlaybackMode.Pattern;
 			_currentPreset = preset;
 			_currentDurationSeconds = duration;
 
@@ -135,8 +134,7 @@ namespace GameLovers.MobileServices.Haptics
 
 			intensity01 = Mathf.Clamp01(intensity01);
 			_backend.PlayCustom(intensity01, durationMs);
-			_isPlaying = true;
-			_currentPreset = HapticPreset.None;
+			_playbackMode = PlaybackMode.Pattern;
 			_currentDurationSeconds = durationMs / 1000f;
 
 			EnsureHost().ScheduleStop(durationMs / 1000f, StopPlayback);
@@ -152,21 +150,20 @@ namespace GameLovers.MobileServices.Haptics
 
 			if (intensity01 <= 0f)
 			{
-				if (_continuous)
+				if (_playbackMode == PlaybackMode.Continuous)
 				{
 					StopCurrentHaptic();
 				}
 				return;
 			}
 
-			if (!_continuous)
+			if (_playbackMode != PlaybackMode.Continuous)
 			{
 				StopCurrentHaptic();
 			}
 
 			_backend.SetContinuousIntensity(Mathf.Clamp01(intensity01));
-			_continuous = true;
-			_isPlaying = true;
+			_playbackMode = PlaybackMode.Continuous;
 			_currentDurationSeconds = -1f;
 		}
 
@@ -217,20 +214,19 @@ namespace GameLovers.MobileServices.Haptics
 		private void PlayOneShot(HapticPreset preset, float intensityScale)
 		{
 			_backend.PlayPresetOneShot(preset, intensityScale);
-			_isPlaying = true;
+			_playbackMode = PlaybackMode.Pattern;
 			_currentPreset = preset;
 			_currentDurationSeconds = HapticEnvelopes.GetNaturalDurationSeconds(preset);
 		}
 
 		private void StopPlayback()
 		{
-			_continuous = false;
-			if (!_isPlaying)
+			if (_playbackMode == PlaybackMode.Idle)
 			{
 				return;
 			}
 			_backend.Stop();
-			_isPlaying = false;
+			_playbackMode = PlaybackMode.Idle;
 			_currentPreset = HapticPreset.None;
 			_currentDurationSeconds = 0f;
 		}
@@ -267,6 +263,13 @@ namespace GameLovers.MobileServices.Haptics
 #else
 			return new NoOpHapticsBackend();
 #endif
+		}
+
+		private enum PlaybackMode
+		{
+			Idle,
+			Pattern,
+			Continuous
 		}
 	}
 }

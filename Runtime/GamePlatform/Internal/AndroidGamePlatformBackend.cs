@@ -14,11 +14,10 @@ namespace GameLovers.MobileServices.GamePlatform.Internal
 		private const string PlayGamesClass = "com.google.android.gms.games.PlayGames";
 		private const int ShowUiRequestCode = 9004;
 
-		private bool _authenticated;
 		private GamePlayer _player;
 
 		/// <inheritdoc />
-		public bool IsAuthenticated => _authenticated;
+		public bool IsAuthenticated => _player != null;
 
 		/// <inheritdoc />
 		public GamePlayer LocalPlayer => _player;
@@ -121,7 +120,6 @@ namespace GameLovers.MobileServices.GamePlatform.Internal
 			{
 				if (!task.Call<bool>("isSuccessful"))
 				{
-					_authenticated = false;
 					_player = null;
 					completion.TrySetResult(false);
 					return;
@@ -129,7 +127,6 @@ namespace GameLovers.MobileServices.GamePlatform.Internal
 
 				using var player = task.Call<AndroidJavaObject>("getResult");
 				_player = new GamePlayer(player.Call<string>("getPlayerId"), player.Call<string>("getDisplayName"));
-				_authenticated = true;
 				completion.TrySetResult(true);
 			});
 		}
