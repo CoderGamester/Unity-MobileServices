@@ -194,13 +194,13 @@ namespace GameLovers.MobileServices.Notifications
                     });
 
                     // Set badge numbers incrementally
-                    var badgeNum = 1;
+                    var nextBadgeNumber = 1;
                     foreach (var pendingNotification in PendingNotifications)
                     {
                         if (pendingNotification.Notification.DeliveryTime.HasValue &&
                             !pendingNotification.Notification.Scheduled)
                         {
-                            pendingNotification.Notification.BadgeNumber = badgeNum++;
+                            pendingNotification.Notification.BadgeNumber = nextBadgeNumber++;
                         }
                     }
                 }
@@ -288,12 +288,12 @@ namespace GameLovers.MobileServices.Notifications
             var platform = new AndroidNotificationsPlatform();
 
             // Register the notification channels
-            var doneDefault = false;
+            var defaultChannelAssigned = false;
             foreach (var notificationChannel in channels)
             {
-                if (!doneDefault)
+                if (!defaultChannelAssigned)
                 {
-                    doneDefault = true;
+                    defaultChannelAssigned = true;
                     platform.DefaultChannelId = notificationChannel.Id;
                 }
 
