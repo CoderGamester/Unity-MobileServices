@@ -12,7 +12,6 @@ namespace GameLovers.MobileServices.Editor.Explorer.Overlays
 	/// </summary>
 	internal static class MockBuilders
 	{
-		// ---- Alerts / action sheets ----
 
 		/// <summary>Builds the modal-alert or action-sheet mock for the given platform skin.</summary>
 		internal static VisualElement BuildAlert(SimulatedPlatform platform, SimulatedAlertSpec spec, Action dismissCallback)
@@ -81,7 +80,6 @@ namespace GameLovers.MobileServices.Editor.Explorer.Overlays
 			return scrim;
 		}
 
-		// ---- Toasts ----
 
 		/// <summary>Builds the toast mock for the given platform skin.</summary>
 		internal static VisualElement BuildToast(SimulatedPlatform platform, SimulatedToastSpec spec)
@@ -97,7 +95,6 @@ namespace GameLovers.MobileServices.Editor.Explorer.Overlays
 			return wrapper;
 		}
 
-		// ---- Share sheet ----
 
 		/// <summary>Builds the share-sheet mock for the given platform skin.</summary>
 		internal static VisualElement BuildShareSheet(SimulatedPlatform platform, SimulatedShareSpec spec, Action dismissCallback)
@@ -281,7 +278,6 @@ namespace GameLovers.MobileServices.Editor.Explorer.Overlays
 			return parts.ToString();
 		}
 
-		// ---- Review prompt ----
 		// Faithful per-platform shapes: iOS is StoreKit's centered system star sheet (titled with the
 		// app name); Android is the Play In-App Review bottom sheet. Both use Application.productName.
 
@@ -409,7 +405,6 @@ namespace GameLovers.MobileServices.Editor.Explorer.Overlays
 			return string.IsNullOrEmpty(name) ? "Your App" : name;
 		}
 
-		// ---- Permission / ATT dialog ----
 
 		private static Button MakeBtn(string text, bool result, Action<bool> dismissCallback, string extraClass)
 		{
@@ -431,7 +426,6 @@ namespace GameLovers.MobileServices.Editor.Explorer.Overlays
 			return $"\"YourApp\" Would Like to Access Your {spec.TypeName}";
 		}
 
-		// ---- Heads-up notification banner ----
 
 	}
 }

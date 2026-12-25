@@ -254,12 +254,6 @@ namespace GameLovers.MobileServices.Editor.Settings
 		/// <summary>Android browsable intent-filter registrations.</summary>
 		[SerializeField] public List<AndroidDeepLinkRegistration> AndroidIntentFilters = new List<AndroidDeepLinkRegistration>();
 
-		private void OnEnable()
-		{
-			IosUrlSchemes ??= new List<string>();
-			AndroidIntentFilters ??= new List<AndroidDeepLinkRegistration>();
-		}
-
 		/// <summary>Adds an iOS scheme using case-insensitive set semantics.</summary>
 		public void AddIosUrlScheme(string scheme)
 		{
@@ -352,6 +346,12 @@ namespace GameLovers.MobileServices.Editor.Settings
 			}
 		}
 
+		private void OnEnable()
+		{
+			IosUrlSchemes ??= new List<string>();
+			AndroidIntentFilters ??= new List<AndroidDeepLinkRegistration>();
+		}
+
 		private static string Normalize(string value) => string.IsNullOrWhiteSpace(value) ? string.Empty : value.Trim();
 
 		private static bool ContainsIllegalHostCharacters(string host)
@@ -407,28 +407,6 @@ namespace GameLovers.MobileServices.Editor.Settings
 		[SerializeField] private bool _includeCustomTabsDependency = true;
 		[SerializeField] private string _customTabsDependencyCoordinate = DefaultCustomTabsCoordinate;
 		[SerializeField] private bool _manageNativeBuildManually;
-
-		private void OnEnable()
-		{
-			_permissionDescriptions ??= new List<PermissionUsageRow>();
-			_attUsageDescription ??= new AttUsageRow();
-			_attUsageDescription.Entries ??= new List<LocaleEntry>();
-			_capabilities ??= new CapabilityToggles();
-			_capabilities.AssociatedDomainList ??= new List<string>();
-			_androidManifest ??= new AndroidManifestToggles();
-			_deepLinks ??= new NativeDeepLinkSettings();
-			_gamePlatform ??= new GamePlatformSettings();
-			_deepLinks.IosUrlSchemes ??= new List<string>();
-			_deepLinks.AndroidIntentFilters ??= new List<AndroidDeepLinkRegistration>();
-			_playReviewDependencyCoordinate ??= DefaultPlayReviewCoordinate;
-			_customTabsDependencyCoordinate ??= DefaultCustomTabsCoordinate;
-			ApplyEditorRuntimeSettings();
-		}
-
-		private void OnValidate()
-		{
-			ApplyEditorRuntimeSettings();
-		}
 
 		/// <summary>
 		/// The single config for the project, located anywhere via <see cref="AssetDatabase.FindAssets(string)"/>.
@@ -584,6 +562,28 @@ namespace GameLovers.MobileServices.Editor.Settings
 			}
 		}
 
+		private void OnEnable()
+		{
+			_permissionDescriptions ??= new List<PermissionUsageRow>();
+			_attUsageDescription ??= new AttUsageRow();
+			_attUsageDescription.Entries ??= new List<LocaleEntry>();
+			_capabilities ??= new CapabilityToggles();
+			_capabilities.AssociatedDomainList ??= new List<string>();
+			_androidManifest ??= new AndroidManifestToggles();
+			_deepLinks ??= new NativeDeepLinkSettings();
+			_gamePlatform ??= new GamePlatformSettings();
+			_deepLinks.IosUrlSchemes ??= new List<string>();
+			_deepLinks.AndroidIntentFilters ??= new List<AndroidDeepLinkRegistration>();
+			_playReviewDependencyCoordinate ??= DefaultPlayReviewCoordinate;
+			_customTabsDependencyCoordinate ??= DefaultCustomTabsCoordinate;
+			ApplyEditorRuntimeSettings();
+		}
+
+		private void OnValidate()
+		{
+			ApplyEditorRuntimeSettings();
+		}
+
 		/// <summary>
 		/// Finds the existing config asset anywhere in the project, or creates one under
 		/// <c>Assets/Editor/</c> if none exists, then caches and returns it. Used by the
@@ -636,133 +636,6 @@ namespace GameLovers.MobileServices.Editor.Settings
 			return true;
 		}
 
-		/// <summary>Creates an unsaved configuration with every native requirement disabled.</summary>
-		internal static MobileServicesConfig CreateNeutralTransient()
-		{
-			var config = CreateInstance<MobileServicesConfig>();
-			config._includePlayReviewDependency = false;
-			config._includeCustomTabsDependency = false;
-			config.hideFlags = HideFlags.HideAndDontSave;
-			return config;
-		}
-
-		/// <summary>Appends malformed explicitly configured values to the supplied error collection.</summary>
-		internal void CollectValidationErrors(List<string> errors)
-		{
-			if (errors == null) throw new ArgumentNullException(nameof(errors));
-			if (_permissionDescriptions == null)
-			{
-				errors.Add("PermissionDescriptions is null.");
-			}
-			else
-			{
-				var permissions = new HashSet<AppPermission>();
-				for (var rowIndex = 0; rowIndex < _permissionDescriptions.Count; rowIndex++)
-				{
-					var row = _permissionDescriptions[rowIndex];
-					if (row == null)
-					{
-						errors.Add($"PermissionDescriptions[{rowIndex}] is null.");
-						continue;
-					}
-					if (!permissions.Add(row.Permission)) errors.Add($"PermissionDescriptions contains duplicate permission '{row.Permission}'.");
-					CollectLocaleValidationErrors($"PermissionDescriptions[{rowIndex}].Entries", row.Entries, errors);
-					if (GetIosUsageKey(row.Permission) != null && string.IsNullOrWhiteSpace(GetLocaleEntry(row.Entries, DefaultLocaleCode)))
-					{
-						errors.Add($"PermissionDescriptions[{rowIndex}] for '{row.Permission}' has no English usage description.");
-					}
-				}
-			}
-			if (_attUsageDescription == null) errors.Add("AttUsageDescription is null.");
-			else CollectLocaleValidationErrors("AttUsageDescription.Entries", _attUsageDescription.Entries, errors);
-			if (_capabilities == null) errors.Add("Capabilities is null.");
-			else
-			{
-				if (_capabilities.AssociatedDomainList == null) errors.Add("Capabilities.AssociatedDomainList is null.");
-				else if (_capabilities.AssociatedDomains)
-				{
-					var domains = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-					for (var i = 0; i < _capabilities.AssociatedDomainList.Count; i++)
-					{
-						var domain = _capabilities.AssociatedDomainList[i];
-						if (string.IsNullOrWhiteSpace(domain)) errors.Add($"Capabilities.AssociatedDomainList[{i}] is empty while AssociatedDomains is enabled.");
-						else if (!domains.Add(domain.Trim())) errors.Add($"Capabilities.AssociatedDomainList contains duplicate value '{domain}'.");
-					}
-				}
-			}
-			if (_androidManifest == null) errors.Add("AndroidManifest is null.");
-			if (_deepLinks == null) errors.Add("DeepLinks is null.");
-			if (_capabilities != null && _capabilities.AppTracking && string.IsNullOrWhiteSpace(GetAttUsageDescriptionEn()))
-			{
-				errors.Add("Capabilities.AppTracking is enabled but AttUsageDescription has no English value.");
-			}
-			if (_capabilities != null && _capabilities.AssociatedDomains && (_capabilities.AssociatedDomainList == null || _capabilities.AssociatedDomainList.Count == 0))
-			{
-				errors.Add("Capabilities.AssociatedDomains is enabled but AssociatedDomainList is empty.");
-			}
-			_deepLinks?.CollectValidationErrors(nameof(DeepLinks), errors);
-			if (_gamePlatform == null) errors.Add("GamePlatform is null.");
-			_gamePlatform?.CollectValidationErrors(nameof(GamePlatform), errors);
-			if (_includeCustomTabsDependency && !IsValidMavenCoordinate(CustomTabsDependencyCoordinate))
-			{
-				errors.Add($"CustomTabsDependencyCoordinate is invalid: '{CustomTabsDependencyCoordinate}'.");
-			}
-			if (_includePlayReviewDependency && !IsValidMavenCoordinate(PlayReviewDependencyCoordinate))
-			{
-				errors.Add($"PlayReviewDependencyCoordinate is invalid: '{PlayReviewDependencyCoordinate}'.");
-			}
-		}
-
-		/// <summary>Validates explicitly enabled settings before a build or generated native file is touched.</summary>
-		public bool TryValidate(out string error)
-		{
-			var errors = new List<string>();
-			CollectValidationErrors(errors);
-			error = errors.Count == 0 ? null : string.Join("\n- ", errors);
-			return errors.Count == 0;
-		}
-
-		/// <summary>True for a <c>group:artifact:version</c> coordinate whose three parts are all non-empty.</summary>
-		internal static bool IsValidMavenCoordinate(string coordinate)
-		{
-			if (string.IsNullOrWhiteSpace(coordinate)) return false;
-			var pieces = coordinate.Split(':');
-			return pieces.Length == 3 && Array.TrueForAll(pieces, piece => !string.IsNullOrWhiteSpace(piece));
-		}
-
-		private static void CollectLocaleValidationErrors(string prefix, List<LocaleEntry> entries, List<string> errors)
-		{
-			if (entries == null)
-			{
-				errors.Add($"{prefix} is null.");
-				return;
-			}
-
-			var locales = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-			for (var i = 0; i < entries.Count; i++)
-			{
-				var entry = entries[i];
-				if (entry == null)
-				{
-					errors.Add($"{prefix}[{i}] is null.");
-					continue;
-				}
-				var locale = entry.LocaleCode?.Trim();
-				if (string.IsNullOrEmpty(locale))
-				{
-					errors.Add($"{prefix}[{i}].LocaleCode is empty.");
-				}
-				else if (!locales.Add(locale))
-				{
-					errors.Add($"{prefix} contains duplicate locale '{locale}'.");
-				}
-				if (!string.IsNullOrWhiteSpace(entry.UsageDescription) && string.IsNullOrEmpty(locale))
-				{
-					errors.Add($"{prefix}[{i}].UsageDescription has a value but LocaleCode is empty.");
-				}
-			}
-		}
-
 		/// <summary>
 		/// Returns a per-permission "Suggested copy" usage description. These follow Apple's review
 		/// guidelines (concrete, user-visible benefit) so the team isn't left to write the wording
@@ -811,6 +684,15 @@ namespace GameLovers.MobileServices.Editor.Settings
 				case AppPermission.Notifications:        return null; // No Info.plist key on iOS.
 				default:                                 return null;
 			}
+		}
+
+		/// <summary>Validates explicitly enabled settings before a build or generated native file is touched.</summary>
+		public bool TryValidate(out string error)
+		{
+			var errors = new List<string>();
+			CollectValidationErrors(errors);
+			error = errors.Count == 0 ? null : string.Join("\n- ", errors);
+			return errors.Count == 0;
 		}
 
 		/// <summary>Marks the asset dirty and saves it (no-op for the transient in-memory fallback instance).</summary>
@@ -938,6 +820,124 @@ namespace GameLovers.MobileServices.Editor.Settings
 				return false;
 			}
 			return string.IsNullOrWhiteSpace(GetAttUsageDescriptionEn());
+		}
+
+		/// <summary>Creates an unsaved configuration with every native requirement disabled.</summary>
+		internal static MobileServicesConfig CreateNeutralTransient()
+		{
+			var config = CreateInstance<MobileServicesConfig>();
+			config._includePlayReviewDependency = false;
+			config._includeCustomTabsDependency = false;
+			config.hideFlags = HideFlags.HideAndDontSave;
+			return config;
+		}
+
+		/// <summary>Appends malformed explicitly configured values to the supplied error collection.</summary>
+		internal void CollectValidationErrors(List<string> errors)
+		{
+			if (errors == null) throw new ArgumentNullException(nameof(errors));
+			if (_permissionDescriptions == null)
+			{
+				errors.Add("PermissionDescriptions is null.");
+			}
+			else
+			{
+				var permissions = new HashSet<AppPermission>();
+				for (var rowIndex = 0; rowIndex < _permissionDescriptions.Count; rowIndex++)
+				{
+					var row = _permissionDescriptions[rowIndex];
+					if (row == null)
+					{
+						errors.Add($"PermissionDescriptions[{rowIndex}] is null.");
+						continue;
+					}
+					if (!permissions.Add(row.Permission)) errors.Add($"PermissionDescriptions contains duplicate permission '{row.Permission}'.");
+					CollectLocaleValidationErrors($"PermissionDescriptions[{rowIndex}].Entries", row.Entries, errors);
+					if (GetIosUsageKey(row.Permission) != null && string.IsNullOrWhiteSpace(GetLocaleEntry(row.Entries, DefaultLocaleCode)))
+					{
+						errors.Add($"PermissionDescriptions[{rowIndex}] for '{row.Permission}' has no English usage description.");
+					}
+				}
+			}
+			if (_attUsageDescription == null) errors.Add("AttUsageDescription is null.");
+			else CollectLocaleValidationErrors("AttUsageDescription.Entries", _attUsageDescription.Entries, errors);
+			if (_capabilities == null) errors.Add("Capabilities is null.");
+			else
+			{
+				if (_capabilities.AssociatedDomainList == null) errors.Add("Capabilities.AssociatedDomainList is null.");
+				else if (_capabilities.AssociatedDomains)
+				{
+					var domains = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+					for (var i = 0; i < _capabilities.AssociatedDomainList.Count; i++)
+					{
+						var domain = _capabilities.AssociatedDomainList[i];
+						if (string.IsNullOrWhiteSpace(domain)) errors.Add($"Capabilities.AssociatedDomainList[{i}] is empty while AssociatedDomains is enabled.");
+						else if (!domains.Add(domain.Trim())) errors.Add($"Capabilities.AssociatedDomainList contains duplicate value '{domain}'.");
+					}
+				}
+			}
+			if (_androidManifest == null) errors.Add("AndroidManifest is null.");
+			if (_deepLinks == null) errors.Add("DeepLinks is null.");
+			if (_capabilities != null && _capabilities.AppTracking && string.IsNullOrWhiteSpace(GetAttUsageDescriptionEn()))
+			{
+				errors.Add("Capabilities.AppTracking is enabled but AttUsageDescription has no English value.");
+			}
+			if (_capabilities != null && _capabilities.AssociatedDomains && (_capabilities.AssociatedDomainList == null || _capabilities.AssociatedDomainList.Count == 0))
+			{
+				errors.Add("Capabilities.AssociatedDomains is enabled but AssociatedDomainList is empty.");
+			}
+			_deepLinks?.CollectValidationErrors(nameof(DeepLinks), errors);
+			if (_gamePlatform == null) errors.Add("GamePlatform is null.");
+			_gamePlatform?.CollectValidationErrors(nameof(GamePlatform), errors);
+			if (_includeCustomTabsDependency && !IsValidMavenCoordinate(CustomTabsDependencyCoordinate))
+			{
+				errors.Add($"CustomTabsDependencyCoordinate is invalid: '{CustomTabsDependencyCoordinate}'.");
+			}
+			if (_includePlayReviewDependency && !IsValidMavenCoordinate(PlayReviewDependencyCoordinate))
+			{
+				errors.Add($"PlayReviewDependencyCoordinate is invalid: '{PlayReviewDependencyCoordinate}'.");
+			}
+		}
+
+		/// <summary>True for a <c>group:artifact:version</c> coordinate whose three parts are all non-empty.</summary>
+		internal static bool IsValidMavenCoordinate(string coordinate)
+		{
+			if (string.IsNullOrWhiteSpace(coordinate)) return false;
+			var pieces = coordinate.Split(':');
+			return pieces.Length == 3 && Array.TrueForAll(pieces, piece => !string.IsNullOrWhiteSpace(piece));
+		}
+
+		private static void CollectLocaleValidationErrors(string prefix, List<LocaleEntry> entries, List<string> errors)
+		{
+			if (entries == null)
+			{
+				errors.Add($"{prefix} is null.");
+				return;
+			}
+
+			var locales = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			for (var i = 0; i < entries.Count; i++)
+			{
+				var entry = entries[i];
+				if (entry == null)
+				{
+					errors.Add($"{prefix}[{i}] is null.");
+					continue;
+				}
+				var locale = entry.LocaleCode?.Trim();
+				if (string.IsNullOrEmpty(locale))
+				{
+					errors.Add($"{prefix}[{i}].LocaleCode is empty.");
+				}
+				else if (!locales.Add(locale))
+				{
+					errors.Add($"{prefix} contains duplicate locale '{locale}'.");
+				}
+				if (!string.IsNullOrWhiteSpace(entry.UsageDescription) && string.IsNullOrEmpty(locale))
+				{
+					errors.Add($"{prefix}[{i}].UsageDescription has a value but LocaleCode is empty.");
+				}
+			}
 		}
 
 		private static MobileServicesConfig FindAsset()

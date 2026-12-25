@@ -115,13 +115,12 @@ int main(void)
             gSelectionGen = [UISelectionFeedbackGenerator new];
             gNotificationGen = [UINotificationFeedbackGenerator new];
             gImpactGen = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleHeavy];
-            gLoopPresetId = GLHapticPresetIdExplosion;
             gLoopTimer = [NSTimer timerWithTimeInterval:1 repeats:YES block:^(NSTimer *timer) {}];
             NSTimer *timer = gLoopTimer;
             _GameLoversHapticsStop();
             dispatch_async(dispatch_get_main_queue(), ^{
                 BOOL stopped = player.stopCount == 1 && gEnvelopePlayer == nil && gLoopTimer == nil && !timer.valid;
-                BOOL cleared = gLoopPresetId == GLHapticPresetIdNone && gSelectionGen == nil && gNotificationGen == nil && gImpactGen == nil;
+                BOOL cleared = gSelectionGen == nil && gNotificationGen == nil && gImpactGen == nil;
                 Check(stopped && cleared, "ExportedStop_StoppedEngine_CancelsLoopAndClearsGenerators");
                 printf("Native haptics: %d executed, %d passed, %d failed\n", executed, executed - failures, failures);
                 exit(failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE);

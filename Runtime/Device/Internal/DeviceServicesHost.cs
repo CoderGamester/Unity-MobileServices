@@ -18,6 +18,8 @@ namespace GameLovers.MobileServices.Device.Internal
 	/// </remarks>
 	internal sealed class DeviceServicesHost : MonoBehaviour
 	{
+		private static DeviceServicesHost _instance;
+
 		// Per-service callback registration. Each callback is invoked once per Update at most;
 		// each service is responsible for diffing and firing its own events from the callback.
 		private event Action _onLateUpdate;
@@ -26,8 +28,6 @@ namespace GameLovers.MobileServices.Device.Internal
 		private event Action _onIosLowPowerModeChanged;
 
 		private float _secondAccumulator;
-
-		private static DeviceServicesHost _instance;
 
 		/// <summary>Returns the shared instance, spawning the host GameObject on first call.</summary>
 		internal static DeviceServicesHost Instance
@@ -44,6 +44,45 @@ namespace GameLovers.MobileServices.Device.Internal
 				_instance = go.AddComponent<DeviceServicesHost>();
 				return _instance;
 			}
+		}
+
+		private void LateUpdate()
+		{
+			_onLateUpdate?.Invoke();
+
+			_secondAccumulator += Time.unscaledDeltaTime;
+			if (_secondAccumulator >= 1f)
+			{
+				_secondAccumulator = 0f;
+				_onSecondTick?.Invoke();
+			}
+		}
+
+		private void OnApplicationFocus(bool focused)
+		{
+			_onApplicationFocusChanged?.Invoke(focused);
+		}
+
+		private void OnDestroy()
+		{
+			if (_instance == this)
+			{
+				_instance = null;
+			}
+		}
+
+		// MUST stay public: invoked by Unity's UnitySendMessage from Plugins/iOS/Battery.m as
+		// UnitySendMessage("DeviceServicesHost", "OnIosLowPowerModeChanged", "").
+		// Renaming this method or its enclosing GameObject requires updating the iOS .m file.
+		// ReSharper disable once UnusedMember.Global
+		// ReSharper disable once InconsistentNaming
+		/// <summary>
+		/// Fans the iOS low-power-mode change out to subscribers. Must stay public and keep this name:
+		/// the native bridge dispatches it by string through Unity.
+		/// </summary>
+		public void OnIosLowPowerModeChanged(string _)
+		{
+			_onIosLowPowerModeChanged?.Invoke();
 		}
 
 		/// <summary>
@@ -118,45 +157,6 @@ namespace GameLovers.MobileServices.Device.Internal
 		internal void UnregisterIosLowPowerModeChanged(Action callback)
 		{
 			_onIosLowPowerModeChanged -= callback;
-		}
-
-		// MUST stay public: invoked by Unity's UnitySendMessage from Plugins/iOS/Battery.m as
-		// UnitySendMessage("DeviceServicesHost", "OnIosLowPowerModeChanged", "").
-		// Renaming this method or its enclosing GameObject requires updating the iOS .m file.
-		// ReSharper disable once UnusedMember.Global
-		// ReSharper disable once InconsistentNaming
-		/// <summary>
-		/// Fans the iOS low-power-mode change out to subscribers. Must stay public and keep this name:
-		/// the native bridge dispatches it by string through Unity.
-		/// </summary>
-		public void OnIosLowPowerModeChanged(string _)
-		{
-			_onIosLowPowerModeChanged?.Invoke();
-		}
-
-		private void LateUpdate()
-		{
-			_onLateUpdate?.Invoke();
-
-			_secondAccumulator += Time.unscaledDeltaTime;
-			if (_secondAccumulator >= 1f)
-			{
-				_secondAccumulator = 0f;
-				_onSecondTick?.Invoke();
-			}
-		}
-
-		private void OnApplicationFocus(bool focused)
-		{
-			_onApplicationFocusChanged?.Invoke(focused);
-		}
-
-		private void OnDestroy()
-		{
-			if (_instance == this)
-			{
-				_instance = null;
-			}
 		}
 	}
 }

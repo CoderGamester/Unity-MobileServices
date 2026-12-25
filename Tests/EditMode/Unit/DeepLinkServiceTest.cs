@@ -30,7 +30,7 @@ namespace GameLoversEditor.MobileServices.Tests
 		// result null (verified). Double-covered, not single-line falsifiable.
 		public void Ctor_NoColdStartUrl_PendingColdStartLinkIsNull()
 		{
-			// Application.absoluteURL is empty in the EditMode harness — see Tests/AGENTS.md §9.
+			// Application.absoluteURL is empty in the EditMode harness.
 			Assert.IsNull(_service.PendingColdStartLink);
 		}
 

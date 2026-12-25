@@ -174,11 +174,8 @@ namespace GameLovers.MobileServices.Notifications
             AndroidNotificationCenter.OnNotificationReceived -= OnLocalNotificationReceived;
         }
 
-        // Event handler for receiving local notifications.
         private void OnLocalNotificationReceived(AndroidNotificationIntentData data)
         {
-            // Create a new AndroidGameNotification out of the delivered notification, but only
-            // if the event is registered
             NotificationReceived?.Invoke(new AndroidGameNotification(data.Notification, data.Id, data.Channel));
         }
     }

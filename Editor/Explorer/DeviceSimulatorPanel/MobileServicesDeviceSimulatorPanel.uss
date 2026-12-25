@@ -85,7 +85,6 @@
     margin-bottom: 2px;
 }
 
-/* ---- Diagnostics: section labels, rows, status pills (ported from the former Explorer USS) ---- */
 
 .tab-section-label {
     -unity-font-style: bold;
@@ -125,7 +124,6 @@
     white-space: nowrap;
 }
 
-/* ---- Haptics envelope graph ---- */
 
 .haptic-envelope-canvas {
     height: 80px;
@@ -141,7 +139,6 @@
     border-radius: 1px;
 }
 
-/* ---- Permission status pills ---- */
 
 .perm-pill-granted {
     background-color: rgba(50, 180, 50, 0.30);

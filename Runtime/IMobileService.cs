@@ -34,9 +34,7 @@ namespace GameLovers.MobileServices
 	}
 
 	/// <summary>
-	/// Default <see cref="IMobileService"/> implementation. Constructs every child internally using
-	/// each subsystem's default constructor — adequate for the common case. Tests should construct
-	/// the children themselves and pass them through the injection constructor.
+	/// Owns the service instances exposed through <see cref="IMobileService"/>.
 	/// </summary>
 	public sealed class MobileService : IMobileService, System.IDisposable
 	{
@@ -51,6 +49,7 @@ namespace GameLovers.MobileServices
 		/// <inheritdoc />
 		public IDeviceService Device { get; }
 
+		/// <summary>Creates the default mobile services with one default notification channel.</summary>
 		public MobileService() : this(
 			new NativeUiServiceInstance(),
 			new MobileNotificationService(new GameNotificationChannel("default", "Default", "Default notifications")),
@@ -59,6 +58,7 @@ namespace GameLovers.MobileServices
 		{
 		}
 
+		/// <summary>Uses the supplied services and takes ownership of each distinct disposable instance.</summary>
 		public MobileService(
 			INativeUiService nativeUi,
 			INotificationService notifications,
@@ -72,9 +72,7 @@ namespace GameLovers.MobileServices
 		}
 
 		/// <summary>
-		/// Disposes every distinct injected child that implements <see cref="System.IDisposable"/>.
-		/// Children are owned by this facade, so callers must not use them after disposing the facade.
-		/// Calling this method more than once is safe.
+		/// Disposes each owned <see cref="System.IDisposable"/> instance once.
 		/// </summary>
 		public void Dispose()
 		{
